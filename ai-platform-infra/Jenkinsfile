@@ -2,7 +2,9 @@
 // live elsewhere. bootstrap is never run here; the bootstrap admin group applies it.
 //
 // One run handles one root and key, for example ROOT=dev/core KEY=eastus.
-// Merge requests: static checks and a speculative plan on the plan pool only.
+// Merge requests: static checks only. A maintainer may opt in to a speculative
+// plan (never for forks, never with the pull secret); restrict "Build with
+// Parameters" to maintainers and the manifest repository's webhook account.
 // Protected branch: plan of record, plan checks, approval, apply on the apply pool.
 // Onboarding: triggered by the manifest repository with MANIFEST_REF; plans the
 // classifier marks "auto" apply without a second approval.
@@ -15,10 +17,26 @@ def zoneOf(String root) {
 // Run steps with the Red Hat pull secret only for cluster roots. It is needed at
 // plan time too, or the plan would show the secret being removed.
 def withPullSecretIfCluster(Closure body) {
-  if (env.STACK == 'cluster') {
+  // Merge request code never sees the pull secret.
+  if (env.STACK == 'cluster' && env.BRANCH_NAME == 'main') {
     withCredentials([string(credentialsId: 'aiplat-redhat-pull-secret', variable: 'TF_VAR_pull_secret')]) { body() }
   } else {
     body()
+  }
+}
+
+// Onboarding applies only reviewed manifests: MANIFEST_REF must be a full commit
+// SHA already merged into the manifest repository's protected branch.
+def checkoutMergedManifests() {
+  if (!(params.MANIFEST_REF ==~ /^[0-9a-f]{40}$/)) {
+    error('MANIFEST_REF must be a full 40-character commit SHA')
+  }
+  dir('manifests') {
+    checkout([$class: 'GitSCM', branches: [[name: params.MANIFEST_REF]],
+              userRemoteConfigs: [[url: env.ONBOARDING_REPO_URL, credentialsId: 'aiplat-onboarding-repo',
+                                   refspec: '+refs/heads/main:refs/remotes/origin/main']]])
+    sh 'git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main'
+    sh 'git merge-base --is-ancestor "$MANIFEST_REF" origin/main || { echo "MANIFEST_REF is not merged into main" >&2; exit 1; }'
   }
 }
 
@@ -45,7 +63,8 @@ pipeline {
       'prod/landing', 'prod/core', 'prod/cluster', 'prod/gateway', 'prod/edge', 'prod/onboarding',
     ], description: 'Root under environments/')
     choice(name: 'KEY', choices: ['eastus', 'westus', 'global'], description: 'Regional key, or global for single-state roots')
-    string(name: 'MANIFEST_REF', defaultValue: '', description: 'Onboarding only: commit of the manifest repository to apply')
+    string(name: 'MANIFEST_REF', defaultValue: '', description: 'Onboarding only: full SHA of a commit merged into the manifest repository main branch')
+    booleanParam(name: 'SPECULATIVE_PLAN', defaultValue: false, description: 'Merge requests only: run a plan with the plan identity. Set by a maintainer after reading the change; never for forks.')
   }
 
   environment {
@@ -69,6 +88,14 @@ pipeline {
     }
 
     stage('Plan') {
+      // Merge request code runs with the plan identity, which can read all state,
+      // so it runs only on the protected branch or when a maintainer opts in.
+      when {
+        anyOf {
+          branch 'main'
+          expression { params.SPECULATIVE_PLAN && env.CHANGE_FORK == null }
+        }
+      }
       agent { label "aiplat-${zoneOf(params.ROOT)}-plan" }
       environment {
         ARM_CLIENT_ID = credentials("aiplat-${zoneOf(params.ROOT)}-plan-client-id")
@@ -78,11 +105,7 @@ pipeline {
         sh 'python3 -m venv .venv && .venv/bin/pip install -q -r scripts/requirements-dev.txt'
         script {
           if (env.STACK == 'onboarding') {
-            if (!params.MANIFEST_REF) { error('Onboarding runs need MANIFEST_REF') }
-            dir('manifests') {
-              checkout([$class: 'GitSCM', branches: [[name: params.MANIFEST_REF]],
-                        userRemoteConfigs: [[url: env.ONBOARDING_REPO_URL, credentialsId: 'aiplat-onboarding-repo']]])
-            }
+            checkoutMergedManifests()
             sh '''
               az login --identity --client-id "$ARM_CLIENT_ID" --allow-no-subscriptions >/dev/null
               .venv/bin/python scripts/onboarding/validate_manifests.py --env "$ENV_NAME" --root manifests \
@@ -132,11 +155,8 @@ pipeline {
         unstash 'plan'
         script {
           if (env.STACK == 'onboarding') {
-            // The follow-up plan reads the same manifests the saved plan was made from.
-            dir('manifests') {
-              checkout([$class: 'GitSCM', branches: [[name: params.MANIFEST_REF]],
-                        userRemoteConfigs: [[url: env.ONBOARDING_REPO_URL, credentialsId: 'aiplat-onboarding-repo']]])
-            }
+            // Same merged manifests as the saved plan; re-verified on this agent.
+            checkoutMergedManifests()
           }
           if (readFile("environments/${params.ROOT}/plan-exit-code.txt").trim() == '0') {
             echo 'No changes; nothing to apply.'
