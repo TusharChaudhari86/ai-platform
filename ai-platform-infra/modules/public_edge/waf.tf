@@ -7,6 +7,8 @@ resource "azurerm_cdn_frontdoor_firewall_policy" "mcp" {
   tags                = var.tags
 
   # Anything not from the allowed ranges is blocked before managed rules run.
+  # SocketAddr is the connecting IP; RemoteAddr would trust a client-sent
+  # X-Forwarded-For header and could be spoofed.
   custom_rule {
     name     = "AllowOnlyListedSources"
     type     = "MatchRule"
@@ -15,7 +17,7 @@ resource "azurerm_cdn_frontdoor_firewall_policy" "mcp" {
     enabled  = true
 
     match_condition {
-      match_variable     = "RemoteAddr"
+      match_variable     = "SocketAddr"
       operator           = "IPMatch"
       negation_condition = true
       match_values       = var.allowed_source_cidrs

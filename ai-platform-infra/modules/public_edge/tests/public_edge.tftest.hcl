@@ -24,6 +24,7 @@ run "waf_blocks_everything_outside_allowed_ranges" {
       azurerm_cdn_frontdoor_firewall_policy.mcp.mode == "Prevention" &&
       one(azurerm_cdn_frontdoor_firewall_policy.mcp.custom_rule).action == "Block" &&
       one(one(azurerm_cdn_frontdoor_firewall_policy.mcp.custom_rule).match_condition).negation_condition &&
+      one(one(azurerm_cdn_frontdoor_firewall_policy.mcp.custom_rule).match_condition).match_variable == "SocketAddr" &&
       one(one(azurerm_cdn_frontdoor_firewall_policy.mcp.custom_rule).match_condition).match_values == tolist(["160.79.104.0/21"])
     )
     error_message = "WAF must block any source outside the allowed ranges, in prevention mode."
