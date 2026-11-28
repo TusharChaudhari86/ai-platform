@@ -17,3 +17,9 @@ modules/**/.terraform.lock.hcl
 
 # M0 inventory output holds tenant details
 .m0-inventory/
+
+# Python virtualenv for scripts/
+scripts/.venv/
+__pycache__/
+.pytest_cache/
+.coverage
