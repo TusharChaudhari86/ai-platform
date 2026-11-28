@@ -146,26 +146,38 @@ variable "bootstrap_admin_group_object_id" {
   }
 }
 
-variable "delegable_role_names" {
-  description = "Built-in roles the apply-infra identity may assign, and only to service principals. ARO names are for OpenShift 4.19 (Microsoft's managed identity table); recheck before a minor upgrade."
-  type        = list(string)
-  default = [
-    "AcrPull",
-    "Azure Event Hubs Data Sender",
-    "Azure Red Hat OpenShift Cloud Controller Manager",
-    "Azure Red Hat OpenShift Cluster Ingress Operator",
-    "Azure Red Hat OpenShift Disk Storage Operator",
-    "Azure Red Hat OpenShift Federated Credential",
-    "Azure Red Hat OpenShift File Storage Operator",
-    "Azure Red Hat OpenShift Image Registry Operator",
-    "Azure Red Hat OpenShift Machine API Operator",
-    "Azure Red Hat OpenShift Network Operator",
-    "Azure Red Hat OpenShift Service Operator",
-    "Cognitive Services OpenAI User",
-    "Key Vault Secrets User",
-    "Network Contributor",
-    "Storage Blob Data Contributor",
-  ]
+variable "delegable_roles" {
+  description = "Built-in roles apply-infra may assign, per resource group purpose, and only to service principals. Kept per purpose so that impersonation-capable roles stay where only platform-owned identities live. ARO names follow Microsoft's table for OpenShift 4.19."
+  type = object({
+    landing = list(string)
+    cluster = list(string)
+    core    = list(string)
+  })
+  default = {
+    # Spoke VNet, subnets and route table: ARO operators and the resource provider.
+    landing = [
+      "Azure Red Hat OpenShift Cloud Controller Manager",
+      "Azure Red Hat OpenShift Cluster Ingress Operator",
+      "Azure Red Hat OpenShift File Storage Operator",
+      "Azure Red Hat OpenShift Image Registry Operator",
+      "Azure Red Hat OpenShift Machine API Operator",
+      "Azure Red Hat OpenShift Network Operator",
+      "Azure Red Hat OpenShift Service Operator",
+      "Network Contributor",
+    ]
+    # Only ARO's own identities live here; Federated Credential lets the cluster
+    # identity federate them and must never be grantable on other groups.
+    cluster = [
+      "Azure Red Hat OpenShift Federated Credential",
+    ]
+    # Environment services: data-plane roles for APIM, Capture and workloads.
+    core = [
+      "Azure Event Hubs Data Sender",
+      "Cognitive Services OpenAI User",
+      "Key Vault Secrets User",
+      "Storage Blob Data Contributor",
+    ]
+  }
 }
 
 variable "compliance_group_object_id" {

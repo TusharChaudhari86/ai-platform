@@ -1,5 +1,5 @@
 data "azurerm_role_definition" "delegable" {
-  for_each = toset(var.delegable_role_names)
+  for_each = toset(flatten(values(var.delegable_roles)))
 
   name  = each.key
   scope = "/subscriptions/${var.subscription_id}"
@@ -27,7 +27,7 @@ locals {
 
   delegation_assignments = merge({}, [
     for id_key, id in local.identities : {
-      for rg_key, rg in local.resource_groups : "${id_key}|${rg_key}" => { identity = id_key, rg = rg_key }
+      for rg_key, rg in local.resource_groups : "${id_key}|${rg_key}" => { identity = id_key, rg = rg_key, purpose = rg.purpose }
       if id.role == "apply-infra" && contains(["landing", "cluster", "core"], rg.purpose)
     }
   ]...)
@@ -39,18 +39,21 @@ locals {
     }
   ]...)
 
-  delegable_role_guids = join(", ", sort([for role in data.azurerm_role_definition.delegable : role.role_definition_id]))
+  delegable_role_guids = {
+    for purpose, names in var.delegable_roles : purpose => join(", ", sort([for name in names : data.azurerm_role_definition.delegable[name].role_definition_id]))
+  }
 
   # Role Based Access Control Administrator, limited to the listed roles and to
   # service principals, for both creating and deleting assignments.
-  delegation_condition = <<-EOT
+  delegation_conditions = {
+    for purpose, guids in local.delegable_role_guids : purpose => <<-EOT
     (
      (
       !(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})
      )
      OR
      (
-      @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${local.delegable_role_guids}}
+      @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${guids}}
       AND
       @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
      )
@@ -62,12 +65,13 @@ locals {
      )
      OR
      (
-      @Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${local.delegable_role_guids}}
+      @Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${guids}}
       AND
       @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
      )
     )
-  EOT
+    EOT
+  }
 }
 
 resource "azurerm_role_assignment" "plan_reader" {
@@ -114,7 +118,7 @@ resource "azurerm_role_assignment" "delegated_rbac_admin" {
   role_definition_name = "Role Based Access Control Administrator"
   principal_id         = azurerm_user_assigned_identity.pipeline[each.value.identity].principal_id
   principal_type       = "ServicePrincipal"
-  condition            = local.delegation_condition
+  condition            = local.delegation_conditions[each.value.purpose]
   condition_version    = "2.0"
 }
 
