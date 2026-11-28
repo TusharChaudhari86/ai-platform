@@ -16,7 +16,7 @@ for dir in modules/*/ stacks/*/ environments/bootstrap/; do
 done
 
 for dir in environments/*/*/; do
-  [[ "$dir" == environments/bootstrap/ ]] && continue
+  [[ "$dir" == environments/bootstrap/* ]] && continue
   echo "== terraform validate $dir"
   terraform -chdir="$dir" init -backend=false -input=false >/dev/null
   terraform -chdir="$dir" validate
