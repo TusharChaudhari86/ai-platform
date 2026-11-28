@@ -1,39 +1,71 @@
 # ai-platform-infra
 
-Terraform for the AI Platform. The design is in [../plans/ai_platform_plan.md](../plans/ai_platform_plan.md); section numbers below refer to it.
+Terraform and pipeline code for the AI Platform. The design is in [../plans/ai_platform_plan.md](../plans/ai_platform_plan.md); section numbers below refer to it.
+
+Nothing here has been applied to Azure. Every module, stack and root is tested with mocked providers only; the gates in plan §12 decide the parts that need a real tenant.
+
+## Layout
+
+```text
+modules/        reusable building blocks, one concern each
+stacks/         compositions of modules, one per kind of root
+environments/   thin roots: providers, backend and inputs per zone or environment
+scripts/        pipeline checks, onboarding validator, M0 tools, root generator
+spike/          M0 sign-in spike (gate G7), throwaway
+docs/           gate tracker and cost estimate
+Jenkinsfile     Terraform pipeline (plan §8)
+```
+
+| Modules | Purpose |
+|---|---|
+| [naming](modules/naming) | Every resource name; roots find each other by name |
+| [ops_region](modules/ops_region) | Terraform agent pools and state private endpoint (bootstrap) |
+| [network_spoke](modules/network_spoke) | Spoke VNet, ARO subnets, private endpoint subnet, firewall route |
+| [aro_cluster](modules/aro_cluster) | Private ARO with managed identities and workload identity |
+| [key_vault](modules/key_vault), [audit](modules/audit), [model_backend](modules/model_backend) | Environment services |
+| [workload_identity](modules/workload_identity) | Secretless identity per workload |
+| [platform_api](modules/platform_api), [app_onboarding](modules/app_onboarding) | Entra platform API and per-app grants |
+| [apim_ai_gateway](modules/apim_ai_gateway), [public_edge](modules/public_edge) | APIM configuration and Front Door entrance |
+
+| Stack | Root(s) | Scope |
+|---|---|---|
+| [landing](stacks/landing) | `nonprod/landing`, `prod/landing` | Zone, per region |
+| [core](stacks/core) | `dev/core`, `uat/core`, `prod/core` | Environment, per region |
+| [cluster](stacks/cluster) | `nonprod/cluster`, `prod/cluster` | Zone, per region |
+| [gateway](stacks/gateway) | `dev/gateway`, `uat/gateway`, `prod/gateway` | Environment |
+| [edge](stacks/edge) | `nonprod/edge`, `prod/edge` | Zone |
+| [onboarding](stacks/onboarding) | `dev/onboarding`, `uat/onboarding`, `prod/onboarding` | Environment |
+
+[environments/bootstrap](environments/bootstrap) is a full root applied by a person, never by the pipeline.
+
+Apply order: `bootstrap` → `landing` → `core` → `cluster` → `gateway` → `edge` → `onboarding`. In production, regional roots run for `eastus` and then `westus`.
+
+## Working on it
+
+Roots under `environments/<zone|env>/<stack>` are generated from their stack. After changing a stack's variables or outputs:
+
+```bash
+python scripts/dev/generate_roots.py
+terraform fmt -recursive .
+```
+
+All checks that need no Azure access:
+
+```bash
+python3 -m venv scripts/.venv && scripts/.venv/bin/pip install -r scripts/requirements-dev.txt
+PYTHON=scripts/.venv/bin/python scripts/ci/static_checks.sh
+```
+
+## Versions
+
+Terraform 1.17.2 on agents, `>= 1.9` required. azurerm `~> 5.15`, azuread `~> 3.10`, azapi `~> 2.14`, locked per root for linux_amd64, darwin_arm64 and darwin_amd64. azurerm 5.x registers no resource providers; the cloud team does, and `scripts/m0/inventory.sh` reports their state.
 
 ## Status
 
 | Item | State |
 |---|---|
-| M0 inventory script | Done, untested against a tenant |
-| M0 gate tracker | Done, all gates open |
-| M0 sign-in spike, cost estimate | Not started |
-| `bootstrap` root and `ops_region` module | Done, tested with mocked providers, never applied |
-| Other roots | Not started; blocked by gates |
-
-## Layout
-
-```text
-modules/ops_region/        operations VNet, state private endpoint, plan and apply agent pools
-environments/bootstrap/    state storage, pipeline identities, resource groups, agent regions
-scripts/m0/inventory.sh    read-only Azure inventory for M0
-docs/m0-gates.md           gate tracker
-```
-
-## Versions
-
-Terraform 1.17.2 on agents (pinned in `inputs/*.tfvars`), `>= 1.9` required. azurerm `~> 5.15`, azuread `~> 3.10`, locked in each root's `.terraform.lock.hcl` for linux_amd64, darwin_arm64 and darwin_amd64.
-
-azurerm 5.x no longer registers resource providers. The cloud team registers them; `scripts/m0/inventory.sh` reports their state.
-
-## Tests
-
-Run in each module and root directory:
-
-```bash
-terraform init -backend=false
-terraform test
-```
-
-Tests use mocked providers and need no Azure access.
+| M0 inventory script, gate tracker | Done; inventory not yet run against the tenant |
+| M0 sign-in spike | Built and unit-tested; not run against Entra |
+| M0 cost estimate | First estimate in [docs/cost-estimate.md](docs/cost-estimate.md) |
+| Modules, stacks, roots, pipeline | Done; tested with mocked providers; never applied |
+| Gates G1–G9 | Open; see [docs/m0-gates.md](docs/m0-gates.md) |
