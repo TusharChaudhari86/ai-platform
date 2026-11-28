@@ -1,0 +1,29 @@
+<fragment>
+	<!-- Never trust identity or kill headers from the caller. -->
+	<set-header name="X-Aiplat-Killed" exists-action="delete" />
+	<set-header name="X-Aiplat-Request-Id" exists-action="delete" />
+	<set-header name="X-Aiplat-Client" exists-action="delete" />
+	<set-variable name="aiplat-request-id" value="@(context.RequestId.ToString())" />
+	<validate-azure-ad-token tenant-id="${tenant_id}" header-name="Authorization" failed-validation-httpcode="401" failed-validation-error-message="Unauthorized" output-token-variable-name="aiplat-jwt">
+		<audiences>
+%{ for audience in audiences ~}
+			<audience>${audience}</audience>
+%{ endfor ~}
+		</audiences>
+	</validate-azure-ad-token>
+	<!-- A user is present when the token carries scp (plan D15). -->
+	<set-variable name="aiplat-delegated" value="@(((Jwt)context.Variables["aiplat-jwt"]).Claims.ContainsKey("scp"))" />
+	<set-variable name="aiplat-client" value="@{
+		var jwt = (Jwt)context.Variables["aiplat-jwt"];
+		return jwt.Claims.GetValueOrDefault("azp", jwt.Claims.GetValueOrDefault("appid", "")).ToLowerInvariant();
+	}" />
+	<set-variable name="aiplat-caller" value="@(((Jwt)context.Variables["aiplat-jwt"]).Claims.GetValueOrDefault("oid", "").ToLowerInvariant())" />
+	<!-- Kill switch: global flag, or the caller's client ID or the MCP server name in the list (plan D13). -->
+	<set-variable name="aiplat-killed" value="@{
+		var global = "{{${kill_switch_name}}}".Trim().ToLowerInvariant() == "on";
+		var list = "," + "{{${kill_list_name}}}".Replace(" ", "").ToLowerInvariant() + ",";
+		var client = (string)context.Variables["aiplat-client"];
+		var server = context.Request.MatchedParameters.GetValueOrDefault("server", "").ToLowerInvariant();
+		return global || list.Contains("," + client + ",") || (server.Length > 0 ? list.Contains("," + server + ",") : false);
+	}" />
+</fragment>
