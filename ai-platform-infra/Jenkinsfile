@@ -1,0 +1,154 @@
+// Terraform pipeline for the AI platform (plan §8). Application CI/CD and Argo CD
+// live elsewhere. bootstrap is never run here; the bootstrap admin group applies it.
+//
+// One run handles one root and key, for example ROOT=dev/core KEY=eastus.
+// Merge requests: static checks and a speculative plan on the plan pool only.
+// Protected branch: plan of record, plan checks, approval, apply on the apply pool.
+// Onboarding: triggered by the manifest repository with MANIFEST_REF; plans the
+// classifier marks "auto" apply without a second approval.
+
+def zoneOf(String root) {
+  def first = root.tokenize('/')[0]
+  return (first == 'prod') ? 'prod' : 'nonprod'
+}
+
+// Run steps with the Red Hat pull secret only for cluster roots. It is needed at
+// plan time too, or the plan would show the secret being removed.
+def withPullSecretIfCluster(Closure body) {
+  if (env.STACK == 'cluster') {
+    withCredentials([string(credentialsId: 'aiplat-redhat-pull-secret', variable: 'TF_VAR_pull_secret')]) { body() }
+  } else {
+    body()
+  }
+}
+
+def writerRole(String root) {
+  def stack = root.tokenize('/')[1]
+  return [landing: 'apply-infra', core: 'apply-infra', cluster: 'apply-infra',
+          gateway: 'apply-gateway', edge: 'apply-edge', onboarding: 'apply-onboarding'][stack]
+}
+
+pipeline {
+  agent none
+
+  options {
+    disableConcurrentBuilds()
+    timestamps()
+    buildDiscarder(logRotator(numToKeepStr: '50', artifactNumToKeepStr: '10'))
+  }
+
+  parameters {
+    choice(name: 'ROOT', choices: [
+      'nonprod/landing', 'nonprod/cluster', 'nonprod/edge',
+      'dev/core', 'dev/gateway', 'dev/onboarding',
+      'uat/core', 'uat/gateway', 'uat/onboarding',
+      'prod/landing', 'prod/core', 'prod/cluster', 'prod/gateway', 'prod/edge', 'prod/onboarding',
+    ], description: 'Root under environments/')
+    choice(name: 'KEY', choices: ['eastus', 'westus', 'global'], description: 'Regional key, or global for single-state roots')
+    string(name: 'MANIFEST_REF', defaultValue: '', description: 'Onboarding only: commit of the manifest repository to apply')
+  }
+
+  environment {
+    ZONE = zoneOf(params.ROOT)
+    ENV_NAME = "${params.ROOT.tokenize('/')[0]}"
+    STACK = "${params.ROOT.tokenize('/')[1]}"
+    ARM_USE_MSI = 'true'
+    PYTHON = 'python3'
+  }
+
+  stages {
+    stage('Static checks') {
+      agent { label "aiplat-${zoneOf(params.ROOT)}-plan" }
+      steps {
+        sh 'python3 -m venv .venv && .venv/bin/pip install -q -r scripts/requirements-dev.txt'
+        sh 'PYTHON=.venv/bin/python scripts/ci/static_checks.sh'
+      }
+      post {
+        always { cleanWs() }
+      }
+    }
+
+    stage('Plan') {
+      agent { label "aiplat-${zoneOf(params.ROOT)}-plan" }
+      environment {
+        ARM_CLIENT_ID = credentials("aiplat-${zoneOf(params.ROOT)}-plan-client-id")
+      }
+      steps {
+        // Each stage may run in a fresh workspace, so it builds its own tools.
+        sh 'python3 -m venv .venv && .venv/bin/pip install -q -r scripts/requirements-dev.txt'
+        script {
+          if (env.STACK == 'onboarding') {
+            if (!params.MANIFEST_REF) { error('Onboarding runs need MANIFEST_REF') }
+            dir('manifests') {
+              checkout([$class: 'GitSCM', branches: [[name: params.MANIFEST_REF]],
+                        userRemoteConfigs: [[url: env.ONBOARDING_REPO_URL, credentialsId: 'aiplat-onboarding-repo']]])
+            }
+            sh '''
+              az login --identity --client-id "$ARM_CLIENT_ID" --allow-no-subscriptions >/dev/null
+              .venv/bin/python scripts/onboarding/validate_manifests.py --env "$ENV_NAME" --root manifests \
+                --entra-check --excluded-out excluded.json
+              jq '{excluded_app_keys: .}' excluded.json > "environments/$ROOT/excluded.auto.tfvars.json"
+            '''
+            // Relative to the root directory, so the follow-up plan works on any agent.
+            env.TF_PLAN_EXTRA_ARGS = '-var=manifests_root=../../../manifests'
+          }
+        }
+        script {
+          withPullSecretIfCluster { sh 'PYTHON=.venv/bin/python scripts/ci/terraform_root.sh plan "$ROOT" "$KEY"' }
+          if (env.STACK == 'onboarding') {
+            env.ONBOARDING_CLASS = readFile("environments/${params.ROOT}/onboarding-class.txt").trim()
+          }
+        }
+        stash name: 'plan', includes: "environments/${params.ROOT}/tfplan,environments/${params.ROOT}/*.txt,environments/${params.ROOT}/excluded.auto.tfvars.json", allowEmpty: true
+        archiveArtifacts artifacts: "environments/${params.ROOT}/plan-checks.json", allowEmptyArchive: true
+      }
+      post {
+        always { cleanWs() }
+      }
+    }
+
+    stage('Approve') {
+      when {
+        allOf {
+          branch 'main'
+          not { expression { env.STACK == 'onboarding' && env.ONBOARDING_CLASS == 'auto' } }
+        }
+      }
+      agent none
+      steps {
+        timeout(time: 24, unit: 'HOURS') {
+          input message: "Apply ${params.ROOT} (${params.KEY})?", submitter: "aiplat-${zoneOf(params.ROOT)}-approvers"
+        }
+      }
+    }
+
+    stage('Apply') {
+      when { branch 'main' }
+      agent { label "aiplat-${zoneOf(params.ROOT)}-apply" }
+      environment {
+        ARM_CLIENT_ID = credentials("aiplat-${zoneOf(params.ROOT)}-${writerRole(params.ROOT)}-client-id")
+      }
+      steps {
+        unstash 'plan'
+        script {
+          if (env.STACK == 'onboarding') {
+            // The follow-up plan reads the same manifests the saved plan was made from.
+            dir('manifests') {
+              checkout([$class: 'GitSCM', branches: [[name: params.MANIFEST_REF]],
+                        userRemoteConfigs: [[url: env.ONBOARDING_REPO_URL, credentialsId: 'aiplat-onboarding-repo']]])
+            }
+          }
+          if (readFile("environments/${params.ROOT}/plan-exit-code.txt").trim() == '0') {
+            echo 'No changes; nothing to apply.'
+            return
+          }
+          withPullSecretIfCluster { sh 'scripts/ci/terraform_root.sh apply "$ROOT" "$KEY"' }
+        }
+      }
+      post {
+        // Plans and plan JSON contain state values; never keep them on an agent.
+        always { cleanWs() }
+      }
+    }
+  }
+}
