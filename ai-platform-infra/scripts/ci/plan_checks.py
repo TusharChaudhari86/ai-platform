@@ -29,9 +29,16 @@ EXIT_USAGE = 2
 
 ROOT_KINDS = ("bootstrap", "landing", "core", "cluster", "gateway", "edge", "onboarding")
 PUBLIC_ROOT_KINDS = frozenset({"edge"})
-# Reviewed exceptions, matched by the resource's public-access-exception tag.
-# Adding a value here is a reviewed code change, so a tag alone cannot bypass the rule.
-APPROVED_PUBLIC_ACCESS_EXCEPTIONS = frozenset({"G4-event-hubs-capture"})
+# Reviewed exceptions. Each is bound to one root kind, resource type and address
+# suffix, and the resource must also carry the matching public-access-exception
+# tag. Adding an entry is a reviewed code change; a tag alone bypasses nothing.
+APPROVED_PUBLIC_ACCESS_EXCEPTIONS: dict[str, tuple[str, str, str]] = {
+    "G4-event-hubs-capture": (
+        "core",
+        "azurerm_storage_account",
+        "module.audit.azurerm_storage_account.audit",
+    ),
+}
 
 PROTECTED_TYPES = frozenset(
     {
@@ -193,13 +200,21 @@ def check_public_access(
         for rc in changes
         if not is_pure_delete(rc)
         and has_public_access(after(rc))
-        and not has_approved_exception(after(rc))
+        and not has_approved_exception(rc, root_kind)
     ]
 
 
-def has_approved_exception(state: Mapping[str, Any]) -> bool:
-    tags = state.get("tags") or {}
-    return tags.get("public-access-exception") in APPROVED_PUBLIC_ACCESS_EXCEPTIONS
+def has_approved_exception(rc: Mapping[str, Any], root_kind: str) -> bool:
+    tags = after(rc).get("tags") or {}
+    scope = APPROVED_PUBLIC_ACCESS_EXCEPTIONS.get(tags.get("public-access-exception", ""))
+    if scope is None:
+        return False
+    kind, resource_type, address_suffix = scope
+    return (
+        root_kind == kind
+        and rc.get("type") == resource_type
+        and address(rc).endswith(address_suffix)
+    )
 
 
 def missing_tags(rc: Mapping[str, Any]) -> list[str]:

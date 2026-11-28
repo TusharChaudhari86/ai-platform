@@ -92,15 +92,37 @@ def test_public_access_fails_outside_edge(after: dict[str, Any]) -> None:
     assert "core" in result[0].message
 
 
-def test_public_access_allowed_with_approved_exception_tag() -> None:
-    after = {"public_network_access": "Enabled", "tags": {"public-access-exception": "G4-event-hubs-capture"}}
-    change = rc("azurerm_storage_account", ["create"], after=after)
+EXCEPTION_TAGS = {"public-access-exception": "G4-event-hubs-capture"}
+
+
+def tagged_public(rtype: str, address: str) -> dict[str, Any]:
+    change = rc(rtype, ["create"], after={"public_network_access": "Enabled", "tags": EXCEPTION_TAGS})
+    change["address"] = address
+    return change
+
+
+def test_public_access_allowed_for_the_approved_audit_account() -> None:
+    change = tagged_public("azurerm_storage_account", "module.stack.module.audit.azurerm_storage_account.audit")
     assert pc.check_public_access([change], "core") == []
+
+
+@pytest.mark.parametrize(
+    ("rtype", "address", "root_kind"),
+    [
+        ("azurerm_storage_account", "module.stack.azurerm_storage_account.other", "core"),
+        ("azurerm_key_vault", "module.stack.module.audit.azurerm_storage_account.audit", "core"),
+        ("azurerm_storage_account", "module.stack.module.audit.azurerm_storage_account.audit", "landing"),
+    ],
+)
+def test_approved_tag_on_any_other_resource_still_fails(rtype: str, address: str, root_kind: str) -> None:
+    change = tagged_public(rtype, address)
+    assert rules(pc.check_public_access([change], root_kind)) == ["public-access"]
 
 
 def test_public_access_unapproved_exception_tag_still_fails() -> None:
     after = {"public_network_access": "Enabled", "tags": {"public-access-exception": "because-i-said-so"}}
     change = rc("azurerm_storage_account", ["create"], after=after)
+    change["address"] = "module.stack.module.audit.azurerm_storage_account.audit"
     assert rules(pc.check_public_access([change], "core")) == ["public-access"]
 
 
