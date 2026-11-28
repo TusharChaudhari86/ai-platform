@@ -12,6 +12,7 @@ stacks/         compositions of modules, one per kind of root
 environments/   thin roots: providers, backend and inputs per zone or environment
 scripts/        pipeline checks, onboarding validator, M0 tools, root generator
 spike/          M0 sign-in spike (gate G7), throwaway
+local/          request path simulated on a laptop: no Azure, no Docker
 docs/           gate tracker and cost estimate
 Jenkinsfile     Terraform pipeline (plan §8)
 ```
@@ -49,12 +50,20 @@ python scripts/dev/generate_roots.py
 terraform fmt -recursive .
 ```
 
-All checks that need no Azure access:
+All checks that need no Azure access, in one go (Terraform tests and validate, script tests, spike tests, the local harness and its smoke run):
+
+```bash
+scripts/dev/test_local.sh                   # add --skip-terraform for the Python checks only
+```
+
+The pipeline's merge request stage runs only the first part:
 
 ```bash
 python3 -m venv scripts/.venv && scripts/.venv/bin/pip install -r scripts/requirements-dev.txt
 PYTHON=scripts/.venv/bin/python scripts/ci/static_checks.sh
 ```
+
+To exercise the runtime rules (token checks, kill switch, Varonis timeouts, capture and outbox) without Azure, see [local/](local).
 
 ## Versions
 
@@ -68,4 +77,5 @@ Terraform 1.17.2 on agents, `>= 1.9` required. azurerm `~> 5.15`, azuread `~> 3.
 | M0 sign-in spike | Built and unit-tested; not run against Entra |
 | M0 cost estimate | First estimate in [docs/cost-estimate.md](docs/cost-estimate.md) |
 | Modules, stacks, roots, pipeline | Done; tested with mocked providers; never applied |
+| Local harness | 77 scenario tests and 17 smoke scenarios pass; findings in [local/README.md](local/README.md#findings-so-far) |
 | Gates G1–G9 | Open; see [docs/m0-gates.md](docs/m0-gates.md) |
