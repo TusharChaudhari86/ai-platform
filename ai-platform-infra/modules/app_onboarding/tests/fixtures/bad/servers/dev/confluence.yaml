@@ -1,0 +1,15 @@
+# Example on_behalf_of server: the gateway exchanges the user's token for one
+# for the downstream API. No secret is stored.
+name: confluence
+url: https://confluence-mcp.example.invalid/mcp
+location: datacentre
+credential:
+  type: on_behalf_of
+  api_client_id: 00000000-0000-0000-0000-0000000000d1
+  scopes: [read.content]
+tools:
+  - name: search_pages
+    class: read
+  - name: get_page
+    class: read
+data_class: internal
