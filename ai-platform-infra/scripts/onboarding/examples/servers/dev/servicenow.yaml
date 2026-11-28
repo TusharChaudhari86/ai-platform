@@ -1,0 +1,15 @@
+# Example vendor_token server: the gateway reads an API token from Key Vault.
+# Users need the entitlement app role, granted through a RES group.
+name: servicenow
+url: https://servicenow-mcp.example.invalid/mcp
+location: external
+credential:
+  type: vendor_token
+  secret_name: mcp-servicenow-token
+entitlement_role_display_name: MCP ServiceNow User
+tools:
+  - name: search_incidents
+    class: read
+  - name: create_incident
+    class: write
+data_class: confidential
