@@ -29,6 +29,9 @@ EXIT_USAGE = 2
 
 ROOT_KINDS = ("bootstrap", "landing", "core", "cluster", "gateway", "edge", "onboarding")
 PUBLIC_ROOT_KINDS = frozenset({"edge"})
+# Reviewed exceptions, matched by the resource's public-access-exception tag.
+# Adding a value here is a reviewed code change, so a tag alone cannot bypass the rule.
+APPROVED_PUBLIC_ACCESS_EXCEPTIONS = frozenset({"G4-event-hubs-capture"})
 
 PROTECTED_TYPES = frozenset(
     {
@@ -188,8 +191,15 @@ def check_public_access(
             f"roots may expose public endpoints (this root is {root_kind})",
         )
         for rc in changes
-        if not is_pure_delete(rc) and has_public_access(after(rc))
+        if not is_pure_delete(rc)
+        and has_public_access(after(rc))
+        and not has_approved_exception(after(rc))
     ]
+
+
+def has_approved_exception(state: Mapping[str, Any]) -> bool:
+    tags = state.get("tags") or {}
+    return tags.get("public-access-exception") in APPROVED_PUBLIC_ACCESS_EXCEPTIONS
 
 
 def missing_tags(rc: Mapping[str, Any]) -> list[str]:

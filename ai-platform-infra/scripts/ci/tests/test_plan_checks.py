@@ -92,6 +92,18 @@ def test_public_access_fails_outside_edge(after: dict[str, Any]) -> None:
     assert "core" in result[0].message
 
 
+def test_public_access_allowed_with_approved_exception_tag() -> None:
+    after = {"public_network_access": "Enabled", "tags": {"public-access-exception": "G4-event-hubs-capture"}}
+    change = rc("azurerm_storage_account", ["create"], after=after)
+    assert pc.check_public_access([change], "core") == []
+
+
+def test_public_access_unapproved_exception_tag_still_fails() -> None:
+    after = {"public_network_access": "Enabled", "tags": {"public-access-exception": "because-i-said-so"}}
+    change = rc("azurerm_storage_account", ["create"], after=after)
+    assert rules(pc.check_public_access([change], "core")) == ["public-access"]
+
+
 def test_public_access_allowed_in_edge() -> None:
     change = rc("azurerm_cdn_frontdoor_profile", ["create"], after={"public_network_access": "Enabled"})
     assert pc.check_public_access([change], "edge") == []
