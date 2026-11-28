@@ -1,0 +1,16 @@
+{
+  "priceType eq 'Consumption' and serviceName eq 'Virtual Machines' and armRegionName eq 'eastus' and skuName eq 'Standard_D4s_v5'": {
+    "Items": [
+      {"meterId": "vm-1", "productName": "Virtual Machines Dsv5 Series", "meterName": "D4s v5", "unitOfMeasure": "1 Hour", "retailPrice": 0.192, "tierMinimumUnits": 0.0}
+    ],
+    "NextPageLink": null
+  },
+  "priceType eq 'Consumption' and serviceName eq 'Storage' and meterName eq 'Hot GZRS Data Stored'": {
+    "Items": [
+      {"meterId": "st-1", "productName": "General Block Blob v2", "meterName": "Hot GZRS Data Stored", "unitOfMeasure": "1 GB/Month", "retailPrice": 0.0442, "tierMinimumUnits": 51200.0},
+      {"meterId": "st-1", "productName": "General Block Blob v2", "meterName": "Hot GZRS Data Stored", "unitOfMeasure": "1 GB/Month", "retailPrice": 0.0468, "tierMinimumUnits": 0.0}
+    ],
+    "NextPageLink": null
+  },
+  "priceType eq 'Consumption' and serviceName eq 'Nope'": {"Items": [], "NextPageLink": null}
+}

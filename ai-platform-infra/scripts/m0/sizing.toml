@@ -1,0 +1,241 @@
+# Sizing for the M0 cost estimate (plan section 13). Read by cost_estimate.py.
+#
+# Each [[item]] is one table line. quantity = count x units_each, in the API's
+# unitOfMeasure, which must equal `unit`. `filter` holds exact-match fields for the
+# Azure Retail Prices API; priceType 'Consumption' is added when not given. The
+# filter must select exactly one meter; tiered meters are priced per tier.
+# `totals` limits a line to some of the totals; by default it counts in all.
+#
+# Hours a month: 730. Days a month: 730 / 24 = 30.4167.
+
+[estimate]
+currency = "USD"
+totals = ["Month 1", "Month 12"]
+assumptions = [
+  "Every resource runs all month (730 hours). No reservations, savings plans or Azure Hybrid Benefit.",
+  "ARO starting shape per cluster: 3 control plane Standard_D8s_v5 and 3 workers Standard_D4s_v5 (Linux). Workers also pay the ARO licence; control plane nodes do not.",
+  "Three clusters: nonprod East US (DEV and UAT share it), production East US, production West US warm standby at full size.",
+  "Evidence grows 20 GB a day (upper end of plan section 5.1, before compression) and stays in the hot tier. Month N is billed on the average stored that month: month 1 about 304 GB, month 12 about 6,996 GB. Lifecycle moves to cool and archive would lower this.",
+  "Log Analytics: 30 GB a day in total (about 8 GB a day per ARO cluster for platform and audit logs, about 6 GB a day of APIM, Front Door, Event Hubs and Key Vault diagnostics), Analytics tier, default retention. Zero if the SOC workspace carries it (open input, plan section 13).",
+  "Key Vault: four Standard vaults (DEV, UAT, production East US and West US), about 1.75 million operations each a month (10 gateway replicas x 20 secrets x a refresh every 5 minutes).",
+]
+
+# --- ARO: nonprod East US ---------------------------------------------------
+
+[[item]]
+name = "ARO nonprod eastus: control plane VMs"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "3 x Standard_D8s_v5, Linux"
+filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D8s_v5" }
+
+[[item]]
+name = "ARO nonprod eastus: worker VMs"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "3 x Standard_D4s_v5, Linux. UAT's own worker nodes (plan 9.3) not included"
+filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
+
+[[item]]
+name = "ARO nonprod eastus: worker licence"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "ARO licence, 4 vCPU meter per worker; global meter"
+filter = { serviceName = "Virtual Machines Licenses", productName = "Azure Red Hat OpenShift General Purpose", skuName = "4 vCPU" }
+
+# --- ARO: production East US ------------------------------------------------
+
+[[item]]
+name = "ARO prod eastus: control plane VMs"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "3 x Standard_D8s_v5, Linux"
+filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D8s_v5" }
+
+[[item]]
+name = "ARO prod eastus: worker VMs"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "3 x Standard_D4s_v5, Linux. Autoscaling above 3 not included"
+filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
+
+[[item]]
+name = "ARO prod eastus: worker licence"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "ARO licence, 4 vCPU meter per worker; global meter"
+filter = { serviceName = "Virtual Machines Licenses", productName = "Azure Red Hat OpenShift General Purpose", skuName = "4 vCPU" }
+
+# --- ARO: production West US ------------------------------------------------
+
+[[item]]
+name = "ARO prod westus: control plane VMs"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "3 x Standard_D8s_v5, Linux. Warm standby"
+filter = { serviceName = "Virtual Machines", armRegionName = "westus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D8s_v5" }
+
+[[item]]
+name = "ARO prod westus: worker VMs"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "3 x Standard_D4s_v5, Linux. Warm standby"
+filter = { serviceName = "Virtual Machines", armRegionName = "westus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
+
+[[item]]
+name = "ARO prod westus: worker licence"
+count = 3
+units_each = 730
+unit = "1 Hour"
+note = "ARO licence, 4 vCPU meter per worker; global meter"
+filter = { serviceName = "Virtual Machines Licenses", productName = "Azure Red Hat OpenShift General Purpose", skuName = "4 vCPU" }
+
+# --- Event Hubs Premium -----------------------------------------------------
+
+[[item]]
+name = "Event Hubs Premium: DEV"
+count = 1
+units_each = 730
+unit = "1 Hour"
+note = "1 processing unit, eastus"
+filter = { serviceName = "Event Hubs", armRegionName = "eastus", skuName = "Premium", meterName = "Premium Processing Unit" }
+
+[[item]]
+name = "Event Hubs Premium: UAT"
+count = 1
+units_each = 730
+unit = "1 Hour"
+note = "1 processing unit, eastus. Raised to 2 during the M6 load test"
+filter = { serviceName = "Event Hubs", armRegionName = "eastus", skuName = "Premium", meterName = "Premium Processing Unit" }
+
+[[item]]
+name = "Event Hubs Premium: prod eastus"
+count = 2
+units_each = 730
+unit = "1 Hour"
+note = "2 processing units (plan 5.2)"
+filter = { serviceName = "Event Hubs", armRegionName = "eastus", skuName = "Premium", meterName = "Premium Processing Unit" }
+
+[[item]]
+name = "Event Hubs Premium: prod westus"
+count = 2
+units_each = 730
+unit = "1 Hour"
+note = "2 processing units"
+filter = { serviceName = "Event Hubs", armRegionName = "westus", skuName = "Premium", meterName = "Premium Processing Unit" }
+
+# --- Front Door -------------------------------------------------------------
+
+[[item]]
+name = "Front Door Premium: base fee"
+count = 2
+units_each = 1
+unit = "1/Month"
+note = "2 profiles (nonprod, prod), price zone 1. Requests and data transfer not included"
+filter = { serviceName = "Azure Front Door Service", armRegionName = "Zone 1", skuName = "Premium", meterName = "Premium Base Fees" }
+
+# --- Terraform agent pools --------------------------------------------------
+
+[[item]]
+name = "Terraform agents: nonprod eastus"
+count = 2
+units_each = 730
+unit = "1 Hour"
+note = "2 x Standard_D2s_v5 (plan and apply pools). OS disks not included"
+filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D2s_v5" }
+
+[[item]]
+name = "Terraform agents: prod eastus"
+count = 2
+units_each = 730
+unit = "1 Hour"
+note = "2 x Standard_D2s_v5. OS disks not included"
+filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D2s_v5" }
+
+[[item]]
+name = "Terraform agents: prod westus"
+count = 2
+units_each = 730
+unit = "1 Hour"
+note = "2 x Standard_D2s_v5. OS disks not included"
+filter = { serviceName = "Virtual Machines", armRegionName = "westus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D2s_v5" }
+
+# --- Evidence storage -------------------------------------------------------
+
+[[item]]
+name = "Evidence storage GZRS hot: month 1"
+count = 1
+units_each = 304
+unit = "1 GB/Month"
+note = "Average stored in month 1 at 20 GB/day. Priced at eastus; West US has no zones, so GZRS is not offered there. Transactions not included"
+totals = ["Month 1"]
+filter = { serviceName = "Storage", armRegionName = "eastus", productName = "General Block Blob v2", skuName = "Hot GZRS", meterName = "Hot GZRS Data Stored" }
+
+[[item]]
+name = "Evidence storage GZRS hot: month 12"
+count = 1
+units_each = 6996
+unit = "1 GB/Month"
+note = "Average stored in month 12 at 20 GB/day, nothing tiered down"
+totals = ["Month 12"]
+filter = { serviceName = "Storage", armRegionName = "eastus", productName = "General Block Blob v2", skuName = "Hot GZRS", meterName = "Hot GZRS Data Stored" }
+
+# --- Key Vault, Log Analytics, ACR ------------------------------------------
+
+[[item]]
+name = "Key Vault operations"
+count = 4
+units_each = 175
+unit = "10K"
+note = "4 Standard vaults x 1.75M operations. No per-vault fee"
+filter = { serviceName = "Key Vault", armRegionName = "eastus", productName = "Key Vault", skuName = "Standard", meterName = "Operations" }
+
+[[item]]
+name = "Log Analytics ingestion"
+count = 1
+units_each = 912.5
+unit = "1 GB"
+note = "Assumed 30 GB/day, Analytics tier; first 5 GB a month free. See assumptions"
+filter = { serviceName = "Log Analytics", armRegionName = "eastus", skuName = "Analytics Logs", meterName = "Analytics Logs Data Ingestion" }
+
+[[item]]
+name = "ACR Premium registries"
+count = 2
+units_each = 30.4167
+unit = "1/Day"
+note = "1 nonprod + 1 prod registry, eastus. Storage above the included 500 GB not included"
+filter = { serviceName = "Container Registry", armRegionName = "eastus", skuName = "Premium", meterName = "Premium Registry Unit" }
+
+[[item]]
+name = "ACR Premium geo-replica"
+count = 1
+units_each = 30.4167
+unit = "1/Day"
+note = "Production registry replicated to westus"
+filter = { serviceName = "Container Registry", armRegionName = "westus", skuName = "Premium", meterName = "Premium Registry Replication Unit" }
+
+# --- Not priced -------------------------------------------------------------
+
+[[excluded]]
+name = "Azure OpenAI / Foundry model capacity"
+reason = "Depends on approved models, regions, quotas and enterprise app token volume, all open inputs (plan section 13). Price pay-as-you-go tokens or provisioned throughput units once LLM tokens per minute are known."
+
+[[excluded]]
+name = "API Management"
+reason = "The shared instances belong to and are paid by the APIM owner. A dedicated production instance is decided at G1; add its tier and units then."
+
+[[excluded]]
+name = "Usage-based and small items"
+reason = "Front Door requests, data transfer and WAF; storage transactions; private endpoints; managed OS and node disks; egress IPs and bandwidth; Application Insights; Defender for Cloud. Add once the resource list and traffic are measured."
+
+[[excluded]]
+name = "First-party transcript ingest"
+reason = "Volume for 60,000 users is sized at G7 and likely exceeds MCP evidence (plan section 5.1)."
