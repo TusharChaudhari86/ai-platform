@@ -83,3 +83,12 @@ run "rejects_plain_identifier" {
 
   expect_failures = [var.identifier_uri]
 }
+
+run "users_cannot_consent_to_any_scope" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for scope in azuread_application_permission_scope.api : scope.type == "Admin"])
+    error_message = "Every platform scope must require admin consent so users cannot self-grant a tier."
+  }
+}

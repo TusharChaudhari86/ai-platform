@@ -5,7 +5,7 @@ Entra application for one environment's platform API (plan §9.4, D15), owned by
 | Object | Detail |
 |---|---|
 | Application | v2 tokens, single tenant, no groups claim, identifier URI fixed after G7 |
-| Delegated scopes | `mcp.invoke`, `llm.invoke.standard`, `llm.invoke.high` |
+| Delegated scopes | `mcp.invoke`, `llm.invoke.standard`, `llm.invoke.high`; admin consent only, granted to clients by pre-authorisation |
 | App roles | `Mcp.Invoke`, `Llm.Invoke.Standard`, `Llm.Invoke.High` (applications); `Platform.User` (users) |
 | Service principal | Assignment required |
 | On-behalf-of trust | Federated credential per region trusting the gateway managed identity; no client secret anywhere |

@@ -38,11 +38,12 @@ resource "azuread_application_permission_scope" "api" {
   application_id             = azuread_application_registration.api.id
   scope_id                   = local.scope_ids[each.key]
   value                      = each.key
-  type                       = "User"
   admin_consent_display_name = each.value
   admin_consent_description  = each.value
-  user_consent_display_name  = each.value
-  user_consent_description   = each.value
+
+  # Admin consent only: a user must never self-grant a scope or a higher tier.
+  # Onboarded and platform clients get scopes through pre-authorisation instead.
+  type = "Admin"
 }
 
 resource "azuread_application_app_role" "api" {
