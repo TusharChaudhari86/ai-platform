@@ -147,16 +147,35 @@ variable "bootstrap_admin_group_object_id" {
 }
 
 variable "delegable_role_names" {
-  description = "Built-in roles the apply-infra identity may assign, and only to service principals. ARO operator roles are added after G2."
+  description = "Built-in roles the apply-infra identity may assign, and only to service principals. ARO names are for OpenShift 4.19 (Microsoft's managed identity table); recheck before a minor upgrade."
   type        = list(string)
   default = [
     "AcrPull",
     "Azure Event Hubs Data Sender",
+    "Azure Red Hat OpenShift Cloud Controller Manager",
+    "Azure Red Hat OpenShift Cluster Ingress Operator",
+    "Azure Red Hat OpenShift Disk Storage Operator",
+    "Azure Red Hat OpenShift Federated Credential",
+    "Azure Red Hat OpenShift File Storage Operator",
+    "Azure Red Hat OpenShift Image Registry Operator",
+    "Azure Red Hat OpenShift Machine API Operator",
+    "Azure Red Hat OpenShift Network Operator",
+    "Azure Red Hat OpenShift Service Operator",
     "Cognitive Services OpenAI User",
     "Key Vault Secrets User",
     "Network Contributor",
     "Storage Blob Data Contributor",
   ]
+}
+
+variable "compliance_group_object_id" {
+  description = "Entra group that sets and clears legal holds on evidence containers."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$", var.compliance_group_object_id))
+    error_message = "compliance_group_object_id must be a lowercase GUID."
+  }
 }
 
 variable "grant_graph_permissions" {

@@ -27,6 +27,7 @@ variables {
   subscription_id                 = "00000000-0000-0000-0000-00000000000b"
   state_account_suffix            = "acme"
   bootstrap_admin_group_object_id = "00000000-0000-0000-0000-00000000000c"
+  compliance_group_object_id      = "00000000-0000-0000-0000-00000000000d"
   primary_region                  = "eastus"
   regions = {
     eastus = {
@@ -247,4 +248,17 @@ run "rejects_overlong_state_account_name" {
   }
 
   expect_failures = [azurerm_storage_account.state]
+}
+
+run "compliance_holds_legal_hold_on_every_core_group_only" {
+  command = plan
+
+  assert {
+    condition = (
+      toset(keys(azurerm_role_assignment.legal_hold)) == toset(["core-dev-eastus", "core-uat-eastus"]) &&
+      alltrue([for a in azurerm_role_assignment.legal_hold : a.principal_type == "Group"]) &&
+      length(azurerm_role_definition.legal_hold.permissions[0].actions) == 3
+    )
+    error_message = "Compliance gets only the legal hold role, on core resource groups only."
+  }
 }

@@ -6,6 +6,7 @@ subscription_id = "<nonprod-subscription-guid>"
 
 state_account_suffix            = "<org-code>"
 bootstrap_admin_group_object_id = "<pim-eligible-group-guid>"
+compliance_group_object_id      = "<compliance-legal-hold-group-guid>"
 
 primary_region = "eastus"
 regions = {

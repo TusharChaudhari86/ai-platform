@@ -19,6 +19,7 @@ It is applied by a person in the bootstrap admin group, never by Jenkins.
 | `apply-edge` | Contributor on the edge resource group; writes edge state |
 | `apply-onboarding` | Writes onboarding state. Entra rights per gate G3. |
 | Bootstrap admin group | Writes bootstrap state only |
+| Compliance group | Custom *AI Platform Evidence Legal Hold* role on each core resource group: set and clear legal holds, nothing else |
 
 The plan pool holds only the `plan` identity, so merge request jobs never see apply credentials. The apply pool holds the four apply identities; Jenkins selects one per job by client ID.
 
@@ -57,6 +58,6 @@ Later bootstrap changes use the same plan and apply commands with the remote bac
 ## Known limits
 
 - The role assignment condition and the agent cloud-init are tested only against mocked providers. The first real apply is their test.
-- ARO operator roles are not yet in `delegable_role_names`; they are added after G2 confirms the role names.
+- ARO operator role names in `delegable_role_names` follow Microsoft's table for OpenShift 4.19; G2's throwaway cluster confirms them.
 - Agents install tools at boot from the internet through the firewall. A golden image (`agents.source_image_id`) removes that dependency.
 - During an East US outage the state account must be failed over before Terraform can run in West US.
