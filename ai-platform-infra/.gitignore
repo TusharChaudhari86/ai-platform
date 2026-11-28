@@ -23,3 +23,7 @@ scripts/.venv/
 __pycache__/
 .pytest_cache/
 .coverage
+
+# Local harness
+local/.venv/
+local/.data/
