@@ -30,13 +30,9 @@ resource "azurerm_eventhub_namespace" "this" {
   minimum_tls_version          = "1.2"
 
   # Senders (APIM, mcp-gateway) arrive through the private endpoint in stage 10.
+  # No network_rulesets block: with public access off there is nothing to
+  # filter, and azurerm refuses "Deny" without an IP or subnet rule.
   public_network_access_enabled = false
-
-  network_rulesets {
-    default_action                 = "Deny"
-    public_network_access_enabled  = false
-    trusted_service_access_enabled = true
-  }
 
   # Capture (stage 12) writes to evidence storage with this identity.
   identity {

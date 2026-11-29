@@ -31,8 +31,7 @@ run "event_hubs_is_entra_only_and_private" {
     condition = (
       !azurerm_eventhub_namespace.this.local_authentication_enabled &&
       azurerm_eventhub_namespace.this.minimum_tls_version == "1.2" &&
-      !azurerm_eventhub_namespace.this.public_network_access_enabled &&
-      !azurerm_eventhub_namespace.this.network_rulesets[0].public_network_access_enabled
+      !azurerm_eventhub_namespace.this.public_network_access_enabled
     )
     error_message = "No SAS keys, TLS 1.2, no public access."
   }
