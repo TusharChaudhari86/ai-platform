@@ -1,30 +1,95 @@
 # Stage 6: audit pipeline
 
-**Status:** planned. The code is written after stage 5 is applied and checked; names and settings below are the intended design and may change then.
-
-Creates where audit events go (plan D7): Event Hubs for the stream, and a storage account for the outbox and long-term evidence. Capture and immutability are configured in stage 12.
+Creates where audit events go (plan D7): Event Hubs for the stream, and a storage account for the outbox and long-term evidence. Nothing sends yet. Capture into storage and immutability come in stage 12; senders reach Event Hubs through its private endpoint in stage 10.
 
 | Resource | Name in DEV | Group | Notes |
 |---|---|---|---|
-| Event Hubs namespace | `evhns-aiplat-dev-eus-tdc` | `rg-aiplat-dev-eus` | Standard, 1 throughput unit (about USD 22 a month) |
-| Event hub | `mcp-exchanges` | — | Every MCP request and response from `mcp-gateway` |
-| Event hub | `llm-requests` | — | APIM logger for the LLM path |
+| Event Hubs namespace | `evhns-aiplat-dev-eus-tdc` | `rg-aiplat-dev-eus` | Standard, 1 throughput unit |
+| Event hub | `mcp-exchanges` | — | Every MCP request and response from `mcp-gateway`. 2 partitions, 1-day retention in DEV |
+| Event hub | `llm-requests` | — | APIM logger for the LLM path. Same settings |
 | Storage account | `staiplatdevevtdc` | `rg-aiplat-dev-eus` | LRS in DEV |
 | Container | `outbox` | — | Events `mcp-gateway` could not send yet, replayed in write order |
-| Container | `evidence` | — | Event Hubs Capture target; made immutable in stage 12 |
+| Container | `evidence` | — | Capture target, made immutable in stage 12 |
+
+## Cost
+
+Event Hubs Standard with 1 throughput unit is about USD 22 a month whether used or not. It is the cheapest tier that has Capture; Basic does not, so the code rejects it. The storage account costs only what it stores.
 
 ## Settings
 
-- Event Hubs: local (SAS) authentication off, TLS 1.2, public access off, 2 partitions and 1-day retention per hub in DEV.
-- Storage: account keys and SAS off, no anonymous access, TLS 1.2, public access off, versioning and soft delete on.
+- Event Hubs: no SAS keys or connection strings, TLS 1.2, public access off. System-assigned identity for Capture.
+- Storage: no account keys or SAS, no anonymous access, TLS 1.2. No IP is allowed; only trusted Azure services (Event Hubs Capture) pass the firewall, everything else uses the private endpoint. Deleted blobs and containers recoverable for 7 days.
+- Code defaults are production-grade (7-day hub retention, ZRS); DEV tfvars set the cheapest values.
 
-## Depends on
+## Before you start
 
-Stage 1. Providers `Microsoft.EventHub` and `Microsoft.Storage` registered.
+```bash
+az provider register --namespace Microsoft.EventHub
+az provider show -n Microsoft.EventHub --query registrationState -o tsv   # wait for: Registered
+```
 
-## Decide at this stage
+Values are in `../../env/dev/06-audit.tfvars`.
 
-| Input | Default |
+## Test without Azure
+
+```bash
+terraform init -backend=false
+terraform test            # 7 passed, mocked provider
+```
+
+## Plan and inspect
+
+```bash
+terraform init -reconfigure -backend-config=../../env/dev/backend.hcl -backend-config="key=dev/06-audit.tfstate"
+terraform plan -var-file=../../env/dev/common.tfvars -var-file=../../env/dev/06-audit.tfvars -out=tfplan
+```
+
+```bash
+terraform show tfplan
+terraform show -json tfplan | jq -r '.resource_changes[] | "\(.change.actions|join(",")) \(.address)"'
+terraform show -json tfplan | jq '.resource_changes[] | select(.type=="azurerm_eventhub_namespace") | .change.after | {name, sku, capacity, local_authentication_enabled, public_network_access_enabled, minimum_tls_version}'
+terraform show -json tfplan | jq '.resource_changes[] | select(.type=="azurerm_storage_account") | .change.after | {name, account_replication_type, shared_access_key_enabled, public_network_access, network_rules}'
+```
+
+Expect 6 to create: the namespace, two hubs, the storage account, two containers.
+
+## Apply
+
+```bash
+terraform apply tfplan
+terraform output
+```
+
+## Check in Azure
+
+```bash
+RG=rg-aiplat-dev-eus
+NS=evhns-aiplat-dev-eus-tdc
+SA=staiplatdevevtdc
+
+# Event Hubs namespace
+az eventhubs namespace show -g $RG -n $NS --query "{sku:sku.name, capacity:sku.capacity, localAuthDisabled:disableLocalAuth, public:publicNetworkAccess, tls:minimumTlsVersion, identity:identity.type}" -o jsonc
+
+# Hubs
+az eventhubs eventhub list -g $RG --namespace-name $NS --query "[].{name:name, partitions:partitionCount, retentionHours:retentionDescription.retentionTimeInHours}" -o table
+
+# Evidence storage
+az storage account show -g $RG -n $SA --query "{sku:sku.name, sharedKey:allowSharedKeyAccess, public:publicNetworkAccess, defaultAction:networkRuleSet.defaultAction, bypass:networkRuleSet.bypass, ips:networkRuleSet.ipRules}" -o jsonc
+
+# Containers (read through the management API; the data endpoint is closed to your laptop)
+az storage container-rm list -g $RG --storage-account $SA --query "[].name" -o tsv
+```
+
+`az storage blob list` against this account from the laptop fails with `AuthorizationFailure`. That is expected: no IP is allowed.
+
+## If something goes wrong
+
+| Symptom | Cause |
 |---|---|
-| Event Hubs tier | Standard in DEV (plan D11), Premium in production |
-| Hub retention | 1 day in DEV |
+| `MissingSubscriptionRegistration` | Run the `az provider register` line above |
+| Name already in use | Event Hubs and storage names are global; change `unique_suffix` |
+| `AuthorizationFailure` on blob commands | Expected; the account admits no IP |
+
+## Reused for production
+
+Production runs this folder with `env/prod/06-audit.tfvars`: Premium (plan D11), more capacity, 7-day retention, ZRS or GZRS evidence storage.

@@ -29,6 +29,16 @@ locals {
 
     # Stage 5: per environment; 3 to 24 characters, globally unique.
     key_vault = "kv-${local.p}-${var.environment}-${local.rc}-${var.unique_suffix}"
+
+    # Stage 6: audit pipeline, per environment.
+    event_hubs_namespace = "evhns-${local.p}-${var.environment}-${local.rc}-${var.unique_suffix}"
+    event_hubs = {
+      mcp_exchanges = "mcp-exchanges"
+      llm_requests  = "llm-requests"
+    }
+    evidence_storage   = "st${local.p}${var.environment}ev${var.unique_suffix}"
+    evidence_container = "evidence"
+    outbox_container   = "outbox"
   }
 
   # Subnet keys used by every stage that looks a subnet up.

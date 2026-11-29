@@ -59,6 +59,19 @@ run "key_vault_is_per_environment" {
   }
 }
 
+run "audit_names_are_per_environment" {
+  command = plan
+
+  assert {
+    condition = (
+      output.names.event_hubs_namespace == "evhns-aiplat-dev-eus-acme" &&
+      output.names.event_hubs == { mcp_exchanges = "mcp-exchanges", llm_requests = "llm-requests" } &&
+      output.names.evidence_storage == "staiplatdevevacme"
+    )
+    error_message = "Audit names are wrong."
+  }
+}
+
 run "rejects_a_key_vault_name_over_24_characters" {
   command = plan
 

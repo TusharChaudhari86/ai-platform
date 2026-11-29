@@ -16,8 +16,8 @@ Every stage folder has a README. Planned stages describe the intended design; th
 | [02-network](stages/02-network): VNet, subnets, NSGs | Applied in DEV |
 | [03-observability](stages/03-observability): Log Analytics, App Insights | Applied in DEV |
 | [04-registry](stages/04-registry): container registry | Applied in DEV |
-| [05-key-vault](stages/05-key-vault): Key Vault | Ready to apply |
-| [06-audit](stages/06-audit): Event Hubs, evidence storage | Planned: README only |
+| [05-key-vault](stages/05-key-vault): Key Vault | Applied in DEV |
+| [06-audit](stages/06-audit): Event Hubs, evidence storage | Ready to apply |
 | [07-models](stages/07-models): Azure OpenAI | Planned: README only |
 | [08-apim](stages/08-apim): API Management | Planned: README only |
 | [09-aks](stages/09-aks): AKS cluster | Planned: README only |
