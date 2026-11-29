@@ -19,6 +19,10 @@ locals {
     route_table = "rt-${local.p}-${var.environment}-${local.rc}"
     subnets     = { for key, short in local.subnet_short : key => "snet-${short}" }
     nsgs        = { for key, short in local.subnet_short : key => "nsg-${local.p}-${var.environment}-${local.rc}-${short}" }
+
+    # Stage 3: one workspace per zone (shared group), one App Insights per environment.
+    log_analytics = "log-${local.p}-${local.zone}-${local.rc}"
+    app_insights  = "appi-${local.p}-${var.environment}-${local.rc}"
   }
 
   # Subnet keys used by every stage that looks a subnet up.

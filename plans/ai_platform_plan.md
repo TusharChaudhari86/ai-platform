@@ -1,7 +1,7 @@
 # AI Platform | Terraform Plan
 
 **Revision:** 4.0 · DEV first, built in stages; supersedes 3.5 (kept on branch `feat/aks`)
-**Status:** Stage 1 applied in DEV; stage 2 ready to apply. Each later stage is written after the previous one is applied and checked.
+**Status:** Stages 1 and 2 applied in DEV; stage 3 ready to apply. Each later stage is written after the previous one is applied and checked.
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
 ## 1. Goal
@@ -43,7 +43,7 @@ Carried forward from revision 3.5 unless marked.
 
 | Group | DEV name | Holds | Reused by |
 |---|---|---|---|
-| Environment | `rg-aiplat-dev-eus` | Network, AKS, Key Vault, Event Hubs, evidence storage, Azure OpenAI, workload identities | DEV only. UAT gets `rg-aiplat-uat-eus` |
+| Environment | `rg-aiplat-dev-eus` | Network, AKS, Key Vault, Event Hubs, evidence storage, Azure OpenAI, Application Insights, workload identities | DEV only. UAT gets `rg-aiplat-uat-eus` |
 | Shared | `rg-aiplat-nonprod-shared-eus` | Terraform state, APIM, container registry, Log Analytics | DEV and later UAT. Production gets `rg-aiplat-prod-shared-eus` |
 
 Entra objects (the platform API registration, app roles, groups) are tenant-wide and live in no resource group. They are created in stage 11 and named per environment.
@@ -63,7 +63,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 | # | Stage | Group | Creates | DEV sizing |
 |---|---|---|---|---|
 | 2 | `02-network` | env | VNet; subnets for AKS system pool, AKS user pool, private endpoints; NSG; optional route table to a firewall | /22 |
-| 3 | `03-observability` | shared | Log Analytics workspace, Application Insights | 30-day retention |
+| 3 | `03-observability` | shared, env | Log Analytics workspace (shared); Application Insights per environment, stored in the workspace | 30-day retention, 1 GB daily cap |
 | 4 | `04-registry` | shared | Container registry, no admin user, public access off | Premium (private endpoints need it) |
 | 5 | `05-key-vault` | env | Key Vault, RBAC only, purge protection, public access off | Standard |
 | 6 | `06-audit` | env | Event Hubs namespace and hubs; evidence storage account with `outbox` and `evidence` containers | Event Hubs Standard, 1 unit; storage LRS |

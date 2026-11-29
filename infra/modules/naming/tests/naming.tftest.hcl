@@ -32,6 +32,15 @@ run "network_names_follow_the_environment" {
   }
 }
 
+run "observability_names_split_shared_and_env" {
+  command = plan
+
+  assert {
+    condition     = output.names.log_analytics == "log-aiplat-nonprod-eus" && output.names.app_insights == "appi-aiplat-dev-eus"
+    error_message = "The workspace is per zone; App Insights is per environment."
+  }
+}
+
 run "uat_shares_the_nonprod_group_and_prod_does_not" {
   command = plan
 
