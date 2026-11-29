@@ -49,6 +49,7 @@ resource "azurerm_application_insights" "this" {
   location            = var.location
   application_type    = "web"
   workspace_id        = azurerm_log_analytics_workspace.this.id
+  retention_in_days   = var.log_retention_days # Azure default is 90
   tags                = local.env_tags
 
   # Services send telemetry with their managed identity (role granted in stage 12),

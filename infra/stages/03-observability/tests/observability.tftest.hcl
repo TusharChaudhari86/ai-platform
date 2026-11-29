@@ -66,8 +66,12 @@ run "entra_only_and_private_by_default" {
   }
 
   assert {
-    condition     = azurerm_log_analytics_workspace.this.daily_quota_gb == -1 && azurerm_log_analytics_workspace.this.retention_in_days == 30
-    error_message = "Defaults: no cap, 30-day retention."
+    condition = (
+      azurerm_log_analytics_workspace.this.daily_quota_gb == -1 &&
+      azurerm_log_analytics_workspace.this.retention_in_days == 30 &&
+      azurerm_application_insights.this.retention_in_days == 30
+    )
+    error_message = "Defaults: no cap, 30-day retention for both the workspace and App Insights."
   }
 }
 
@@ -108,4 +112,14 @@ run "rejects_a_zero_quota" {
   }
 
   expect_failures = [var.log_daily_quota_gb]
+}
+
+run "rejects_retention_app_insights_cannot_use" {
+  command = plan
+
+  variables {
+    log_retention_days = 45
+  }
+
+  expect_failures = [var.log_retention_days]
 }

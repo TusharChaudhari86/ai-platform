@@ -48,13 +48,14 @@ variable "tags" {
 # --- Stage 3 only; values in env/<env>/03-observability.tfvars ---
 
 variable "log_retention_days" {
-  description = "Days the workspace keeps logs. 30 is the minimum for PerGB2018."
+  description = "Days the workspace and App Insights keep data. 30 is the minimum."
   type        = number
   default     = 30
 
+  # App Insights accepts only these values; the workspace accepts any from 30 to 730.
   validation {
-    condition     = var.log_retention_days >= 30 && var.log_retention_days <= 730
-    error_message = "log_retention_days must be from 30 to 730."
+    condition     = contains([30, 60, 90, 120, 180, 270, 365, 550, 730], var.log_retention_days)
+    error_message = "log_retention_days must be one of 30, 60, 90, 120, 180, 270, 365, 550, 730."
   }
 }
 
