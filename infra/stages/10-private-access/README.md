@@ -10,7 +10,7 @@ Connects the phase B resources to the VNet: private endpoints in `snet-private-e
 | Event Hubs | `privatelink.servicebus.windows.net` | Stage 6 |
 | Evidence storage | `privatelink.blob.core.windows.net` | Stage 6 |
 | Azure OpenAI | `privatelink.openai.azure.com` | Stage 7 |
-| Container registry | `privatelink.azurecr.io` | Stage 4, if Premium |
+| Container registry | `privatelink.azurecr.io` | Stage 4, only if Premium; skipped in DEV (Standard) |
 | Azure Monitor (optional) | Private link scope zones | Stage 3, lets DEV turn public ingestion off |
 
 ## Settings

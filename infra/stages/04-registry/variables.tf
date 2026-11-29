@@ -70,4 +70,9 @@ variable "registry_allowed_ips" {
     ])
     error_message = "registry_allowed_ips must be IPv4 addresses or CIDR ranges."
   }
+
+  validation {
+    condition     = var.registry_sku == "Premium" || length(var.registry_allowed_ips) == 0
+    error_message = "registry_allowed_ips needs Premium; Standard cannot restrict network access."
+  }
 }

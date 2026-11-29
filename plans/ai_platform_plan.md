@@ -64,7 +64,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 |---|---|---|---|---|
 | 2 | `02-network` | env | VNet; subnets for AKS system pool, AKS user pool, private endpoints; NSG; optional route table to a firewall | /22 |
 | 3 | `03-observability` | shared, env | Log Analytics workspace (shared); Application Insights per environment, stored in the workspace | 30-day retention, 100 MB daily cap |
-| 4 | `04-registry` | shared | Container registry, no admin user, public access off | Premium (private endpoints need it) |
+| 4 | `04-registry` | shared | Container registry, no admin user, Entra only | Standard (public, no private endpoint); Premium in production |
 | 5 | `05-key-vault` | env | Key Vault, RBAC only, purge protection, public access off | Standard |
 | 6 | `06-audit` | env | Event Hubs namespace and hubs; evidence storage account with `outbox` and `evidence` containers | Event Hubs Standard, 1 unit; storage LRS |
 | 7 | `07-models` | env | Azure OpenAI account and model deployments, local keys off | One deployment, small quota |
@@ -75,7 +75,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 
 | # | Stage | Configures |
 |---|---|---|
-| 10 | `10-private-access` | Private endpoints and DNS for Key Vault, Event Hubs, storage, Azure OpenAI and the registry |
+| 10 | `10-private-access` | Private endpoints and DNS for Key Vault, Event Hubs, storage, Azure OpenAI, and the registry when Premium |
 | 11 | `11-entra` | Platform API app registration: scopes, app roles, VDI and connector clients |
 | 12 | `12-identities` | Workload identity for `mcp-gateway`; APIM identity rights on Azure OpenAI and Event Hubs; Event Hubs Capture into evidence storage; immutability on `evidence` |
 | 13 | `13-apim-llm` | APIM LLM API: token validation, tiers, token limits, managed identity to the model, audit logger, kill-switch named values |

@@ -1,6 +1,4 @@
-# Premium: needed for the private endpoint in stage 10, IP rules and retention.
-registry_sku = "Premium"
-
-# Your public IP, so you can push images from the laptop. Same IP as
-# 01-foundation.tfvars; update both when it changes. Empty list = public access off.
-registry_allowed_ips = ["198.51.100.13"]
+# Standard in DEV to save cost (about USD 20 a month instead of 50).
+# Standard is always reachable from the internet, still Entra sign-in only;
+# no IP rules, no private endpoint in stage 10, no untagged-image retention.
+registry_sku = "Standard"

@@ -4,18 +4,15 @@ Creates the zone's container registry for `mcp-gateway` and other platform image
 
 | Resource | Name in DEV | Group | Notes |
 |---|---|---|---|
-| Container registry | `acraiplatnonprodtdc` | `rg-aiplat-nonprod-shared-eus` | Shared by DEV and later UAT. Premium, zone redundant |
+| Container registry | `acraiplatnonprodtdc` | `rg-aiplat-nonprod-shared-eus` | Shared by DEV and later UAT. Standard in DEV |
 | Role assignment | — | — | You get AcrPush (push and pull) on the registry |
 
 ## Settings
 
 - No admin user, no anonymous pull: Entra identities only.
 - Rights are Azure roles on the whole registry (`LegacyRegistryPermissions`).
-- Public access denied except from `registry_allowed_ips` (your IP in DEV). With an empty list, public access is off entirely.
-- Untagged manifests deleted after 7 days.
-- Trusted Azure services bypass the IP rules.
-
-Standard tier is possible (`registry_sku = "Standard"`), but it is always public and stage 10 then skips its private endpoint.
+- **DEV uses Standard:** reachable from the internet (still Entra sign-in only), no IP rules, no private endpoint, no untagged-image retention.
+- **With Premium** (production): public access denied except from `registry_allowed_ips`; an empty list turns public access off. Untagged manifests deleted after 7 days, zone redundant, private endpoint in stage 10. IP rules on Standard are rejected.
 
 ## Before you start
 
@@ -24,15 +21,13 @@ az provider register --namespace Microsoft.ContainerRegistry
 az provider show -n Microsoft.ContainerRegistry --query registrationState -o tsv   # wait for: Registered
 ```
 
-Values are in `../../env/dev/04-registry.tfvars`. Your IP is listed there and in `01-foundation.tfvars`; update both when it changes.
-
-Premium costs about USD 50 a month whether used or not.
+Values are in `../../env/dev/04-registry.tfvars`. Standard costs about USD 20 a month, Premium about USD 50.
 
 ## Test without Azure
 
 ```bash
 terraform init -backend=false
-terraform test            # 8 passed, mocked provider
+terraform test            # 9 passed, mocked provider
 ```
 
 ## Plan and inspect
@@ -86,7 +81,7 @@ No Docker on the laptop? `az acr import -n $ACR --source mcr.microsoft.com/hello
 | Symptom | Cause |
 |---|---|
 | `MissingSubscriptionRegistration` | Run the `az provider register` line above |
-| `denied: client with IP ... is not allowed access` | Your IP changed; update `04-registry.tfvars` and re-apply |
+| `denied: client with IP ... is not allowed access` | Premium only: your IP is not in `registry_allowed_ips` |
 | `unauthorized` on push right after apply | The role assignment is not effective yet; wait a minute or two |
 | Name already taken | `unique_suffix` must be unique across Azure |
 

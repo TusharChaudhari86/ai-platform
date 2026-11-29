@@ -119,3 +119,14 @@ run "rejects_a_bad_ip" {
 
   expect_failures = [var.registry_allowed_ips]
 }
+
+run "rejects_ip_rules_on_standard" {
+  command = plan
+
+  variables {
+    registry_sku         = "Standard"
+    registry_allowed_ips = ["203.0.113.10"]
+  }
+
+  expect_failures = [var.registry_allowed_ips]
+}
