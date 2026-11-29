@@ -30,22 +30,60 @@ terraform init -backend=false
 terraform test            # 7 passed, mocked provider
 ```
 
-## Apply
+## Plan and inspect
 
 ```bash
 terraform init
 terraform plan -var-file=../../env/dev/common.tfvars -var-file=../../env/dev/01-foundation.tfvars -out=tfplan
-terraform apply tfplan
-terraform output backend
 ```
 
-Check in the portal: two resource groups, one storage account in the shared group, its Networking page set to "selected networks" with your IP.
+Read the saved plan before applying it:
+
+```bash
+terraform show tfplan                                            # full plan
+terraform show -json tfplan | jq -r '.resource_changes[] | "\(.change.actions|join(",")) \(.address)"'
+terraform show -json tfplan | jq '.resource_changes[] | select(.address=="azurerm_storage_account.state") | .change.after | {shared_access_key_enabled, public_network_access, min_tls_version, infrastructure_encryption_enabled, network_rules, blob_properties}'
+```
+
+Expect 5 to create: two resource groups, the storage account, the `tfstate` container, your role assignment. Values such as IDs show as `(known after apply)`.
+
+## Apply
+
+```bash
+terraform apply tfplan
+terraform output
+```
+
+If you changed a tfvars file after planning, plan again first; `apply tfplan` refuses a stale plan.
+
+## Check in Azure
+
+```bash
+SA=$(terraform output -json backend | jq -r .storage_account_name)
+RG=$(terraform output -json backend | jq -r .resource_group_name)
+
+# Both resource groups and their tags
+az group list --query "[?starts_with(name,'rg-aiplat')].{name:name, location:location, tags:tags}" -o jsonc
+
+# State account: no keys, only your IP, TLS 1.2
+az storage account show -n "$SA" -g "$RG" --query "{sharedKey:allowSharedKeyAccess, publicAccess:publicNetworkAccess, defaultAction:networkRuleSet.defaultAction, allowedIps:networkRuleSet.ipRules[].ipAddressOrRange, tls:minimumTlsVersion, sku:sku.name}" -o jsonc
+
+# Versioning and soft delete
+az storage account blob-service-properties show --account-name "$SA" -g "$RG" --query "{versioning:isVersioningEnabled, blobDelete:deleteRetentionPolicy, containerDelete:containerDeleteRetentionPolicy}" -o jsonc
+
+# Your role on the container
+az role assignment list --all --assignee "$(az ad signed-in-user show --query id -o tsv)" --query "[?contains(scope,'$SA')].{role:roleDefinitionName, scope:scope}" -o table
+
+# Entra sign-in and IP rule work: lists the container (empty until the migration below)
+az storage blob list --account-name "$SA" -c tfstate --auth-mode login -o table
+```
+
+The last command can return `AuthorizationPermissionMismatch` for a minute or two after the apply, until the role assignment takes effect.
 
 ## Move this stage's state into the account
 
-1. Copy the `backend` output values into `../../env/dev/backend.hcl`.
-2. Wait a minute or two for the role assignment to take effect.
-3. Enable the backend and migrate:
+1. Check that `../../env/dev/backend.hcl` matches `terraform output backend` (already filled for DEV).
+2. Enable the backend and migrate:
 
 ```bash
 cp backend.tf.example backend.tf
@@ -54,7 +92,13 @@ terraform init -migrate-state \
   -backend-config="key=dev/01-foundation.tfstate"
 ```
 
-Answer `yes`. Then delete the local `terraform.tfstate*` files and run the plan again: it must say **No changes**.
+Answer `yes`. Then confirm and clean up:
+
+```bash
+az storage blob list --account-name "$SA" -c tfstate --auth-mode login --query "[].name" -o tsv   # dev/01-foundation.tfstate
+rm -f terraform.tfstate terraform.tfstate.backup tfplan
+terraform plan -var-file=../../env/dev/common.tfvars -var-file=../../env/dev/01-foundation.tfvars  # must say: No changes
+```
 
 ## If something goes wrong
 
