@@ -4,7 +4,7 @@ Creates the zone's Log Analytics workspace and DEV's Application Insights. Nothi
 
 | Resource | Name in DEV | Group | Notes |
 |---|---|---|---|
-| Log Analytics workspace | `log-aiplat-nonprod-eus` | `rg-aiplat-nonprod-shared-eus` | Shared by DEV and later UAT. PerGB2018, 30-day retention, 1 GB daily cap in DEV, no workspace keys, access by resource |
+| Log Analytics workspace | `log-aiplat-nonprod-eus` | `rg-aiplat-nonprod-shared-eus` | Shared by DEV and later UAT. PerGB2018, 30-day retention, 100 MB (0.1 GB) daily cap in DEV, no workspace keys, access by resource |
 | Application Insights | `appi-aiplat-dev-eus` | `rg-aiplat-dev-eus` | Per environment, data stored in the workspace. Entra-only ingestion, IP masking on |
 
 Both refuse key-based access. Public ingestion and query are off in the code; DEV turns them on in `../../env/dev/03-observability.tfvars` because there is no private link scope or VPN yet. Turn them off once one exists.

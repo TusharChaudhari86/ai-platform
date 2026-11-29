@@ -63,7 +63,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 | # | Stage | Group | Creates | DEV sizing |
 |---|---|---|---|---|
 | 2 | `02-network` | env | VNet; subnets for AKS system pool, AKS user pool, private endpoints; NSG; optional route table to a firewall | /22 |
-| 3 | `03-observability` | shared, env | Log Analytics workspace (shared); Application Insights per environment, stored in the workspace | 30-day retention, 1 GB daily cap |
+| 3 | `03-observability` | shared, env | Log Analytics workspace (shared); Application Insights per environment, stored in the workspace | 30-day retention, 100 MB daily cap |
 | 4 | `04-registry` | shared | Container registry, no admin user, public access off | Premium (private endpoints need it) |
 | 5 | `05-key-vault` | env | Key Vault, RBAC only, purge protection, public access off | Standard |
 | 6 | `06-audit` | env | Event Hubs namespace and hubs; evidence storage account with `outbox` and `evidence` containers | Event Hubs Standard, 1 unit; storage LRS |

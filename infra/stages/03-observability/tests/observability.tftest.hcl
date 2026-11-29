@@ -75,14 +75,14 @@ run "dev_values_open_public_endpoints_and_cap_ingestion" {
   command = plan
 
   variables {
-    log_daily_quota_gb       = 1
+    log_daily_quota_gb       = 0.1
     public_ingestion_enabled = true
     public_query_enabled     = true
   }
 
   assert {
     condition = (
-      azurerm_log_analytics_workspace.this.daily_quota_gb == 1 &&
+      azurerm_log_analytics_workspace.this.daily_quota_gb == 0.1 &&
       azurerm_log_analytics_workspace.this.internet_query_access_type == "Enabled" &&
       azurerm_application_insights.this.internet_ingestion_enabled
     )
