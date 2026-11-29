@@ -33,7 +33,7 @@ az provider register --namespace Microsoft.ApiManagement
 az provider show -n Microsoft.ApiManagement --query registrationState -o tsv   # wait for: Registered
 ```
 
-Values are in `../../env/dev/08-apim.tfvars`. `publisher_email` receives APIM system notices; replace the placeholder with a mailbox you read if you want them.
+Values are in `../../env/dev/08-apim.tfvars`. `publisher_email` receives APIM system notices; in DEV it is your Azure sign-in address.
 
 ## Test without Azure
 
