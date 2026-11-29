@@ -8,12 +8,26 @@ stages/NN-<name>/        one Terraform root and state per stage
 env/dev/                 DEV values: common.tfvars, backend.hcl, per-stage tfvars
 ```
 
+Every stage folder has a README. Planned stages describe the intended design; their code is written after the previous stage is applied.
+
 | Stage | Status |
 |---|---|
 | [01-foundation](stages/01-foundation): resource groups and state storage | Applied in DEV, state in Azure |
 | [02-network](stages/02-network): VNet, subnets, NSGs | Applied in DEV |
 | [03-observability](stages/03-observability): Log Analytics, App Insights | Ready to apply |
-| 04-registry to 16-onboarding | Written after the previous stage is applied (plan §4) |
+| [04-registry](stages/04-registry): container registry | Planned: README only |
+| [05-key-vault](stages/05-key-vault): Key Vault | Planned: README only |
+| [06-audit](stages/06-audit): Event Hubs, evidence storage | Planned: README only |
+| [07-models](stages/07-models): Azure OpenAI | Planned: README only |
+| [08-apim](stages/08-apim): API Management | Planned: README only |
+| [09-aks](stages/09-aks): AKS cluster | Planned: README only |
+| [10-private-access](stages/10-private-access): private endpoints and DNS | Planned: README only |
+| [11-entra](stages/11-entra): platform API registration | Planned: README only |
+| [12-identities](stages/12-identities): identities, rights, Capture, immutability | Planned: README only |
+| [13-apim-llm](stages/13-apim-llm): APIM LLM API | Planned: README only |
+| [14-apim-mcp](stages/14-apim-mcp): APIM MCP API | Planned: README only |
+| [15-monitoring](stages/15-monitoring): diagnostics and alerts | Planned: README only |
+| [16-onboarding](stages/16-onboarding): first app | Planned: README only |
 
 Every stage after the first is applied the same way:
 
