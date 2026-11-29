@@ -6,4 +6,4 @@ apim_sku_name = "Developer_1"
 apim_virtual_network_type = "External"
 
 publisher_name  = "AI Platform (DEV)"
-publisher_email = "ai-platform@example.com" # replace with a mailbox you read, if you want APIM notices
+publisher_email = "platform-owner@example.net"
