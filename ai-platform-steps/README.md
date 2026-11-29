@@ -23,7 +23,7 @@ Tools: Terraform `>= 1.9` (1.17.2 tested).
 | 4 | audit | Event Hubs, immutable evidence storage, Capture | azurerm |
 | 5 | model_backend | Azure OpenAI account and deployments, no keys | azurerm |
 | 6 | workload_identity | Managed identity plus federated credential | azurerm |
-| 7 | aro_cluster | Private ARO with managed identities | azurerm, azapi |
+| 7 | aks_cluster | Private AKS: Entra-only access, overlay networking, node pools | azurerm |
 | 8 | platform_api | Entra app: scopes, app roles, deterministic IDs | azuread |
 | 9 | apim_ai_gateway | APIs and policies in an existing APIM | azurerm |
 | 10 | public_edge | Front Door, WAF, Private Link origin | azurerm |

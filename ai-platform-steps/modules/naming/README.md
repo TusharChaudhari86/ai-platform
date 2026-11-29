@@ -12,7 +12,7 @@ Every resource name in the platform comes from this module. It creates nothing; 
 
 | Scope | Example | Why |
 |---|---|---|
-| Zone (`nonprod`, `prod`) | network, ARO cluster, Front Door | DEV and UAT share one cluster and one network in nonprod |
+| Zone (`nonprod`, `prod`) | network, AKS cluster, Front Door | DEV and UAT share one cluster and one network in nonprod |
 | Environment (`dev`, `uat`, `prod`) | Key Vault, Event Hubs, audit storage | Data and secrets never shared between environments |
 
 ## Terraform features in this step

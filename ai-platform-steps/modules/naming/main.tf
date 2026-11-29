@@ -12,11 +12,12 @@ locals {
     rg_cluster    = "rg-${local.p}-${local.z}-cluster-${local.rc}"
     rg_edge       = "rg-${local.p}-${local.z}-edge"
     spoke_vnet    = "vnet-${local.p}-${local.z}-spoke-${local.rc}"
-    aro_route     = "rt-${local.p}-${local.z}-aro-${local.rc}"
-    aro_cluster   = "aro-${local.p}-${local.z}-${local.rc}"
+    aks_route     = "rt-${local.p}-${local.z}-aks-${local.rc}"
+    aks_cluster   = "aks-${local.p}-${local.z}-${local.rc}"
+    aks_identity  = "id-${local.p}-${local.z}-aks-${local.rc}"
     front_door    = "afd-${local.p}-${local.z}"
-    subnet_master = "snet-aro-master"
-    subnet_worker = "snet-aro-worker"
+    subnet_system = "snet-aks-system"
+    subnet_user   = "snet-aks-user"
     subnet_pe     = "snet-private-endpoints"
   }
 
