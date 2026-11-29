@@ -23,3 +23,11 @@ output "app_insights_connection_string" {
   value       = azurerm_application_insights.this.connection_string
   sensitive   = true
 }
+
+output "aks_control_plane_identity" {
+  description = "AKS control-plane identity. Give principal_id to the network team for Private DNS Zone Contributor on the central AKS zone before applying cluster."
+  value = {
+    id           = azurerm_user_assigned_identity.aks_control_plane.id
+    principal_id = azurerm_user_assigned_identity.aks_control_plane.principal_id
+  }
+}

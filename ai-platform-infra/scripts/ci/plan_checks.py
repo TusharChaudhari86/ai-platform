@@ -42,7 +42,7 @@ APPROVED_PUBLIC_ACCESS_EXCEPTIONS: dict[str, tuple[str, str, str]] = {
 
 PROTECTED_TYPES = frozenset(
     {
-        "azurerm_redhat_openshift_cluster",
+        "azurerm_kubernetes_cluster",
         "azurerm_key_vault",
         "azurerm_eventhub_namespace",
         "azurerm_storage_account",
@@ -50,7 +50,8 @@ PROTECTED_TYPES = frozenset(
         "azurerm_cognitive_account",
     }
 )
-ARO_AZAPI_TYPE_PREFIX = "Microsoft.RedHatOpenShift/openShiftClusters"
+# The same protection if a cluster is ever managed through AzAPI.
+CLUSTER_AZAPI_TYPE_PREFIX = "Microsoft.ContainerService/managedClusters"
 
 REQUIRED_TAGS = ("owner", "env", "data-class", "cost-centre")
 
@@ -160,7 +161,7 @@ def is_protected(rc: Mapping[str, Any]) -> bool:
     if rtype != "azapi_resource":
         return False
     for state in (after(rc), before(rc)):
-        if str(state.get("type", "")).startswith(ARO_AZAPI_TYPE_PREFIX):
+        if str(state.get("type", "")).startswith(CLUSTER_AZAPI_TYPE_PREFIX):
             return True
     return False
 

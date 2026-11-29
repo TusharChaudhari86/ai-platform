@@ -1,21 +1,16 @@
 output "cluster_id" {
-  description = "ARO cluster ID."
-  value       = module.aro.id
+  description = "AKS cluster ID."
+  value       = module.aks.id
 }
 
 output "oidc_issuer_url" {
   description = "OIDC issuer the workload identities trust."
-  value       = module.aro.oidc_issuer_url
+  value       = module.aks.oidc_issuer_url
 }
 
-output "api_server_url" {
-  description = "Private API server URL for GitOps bootstrap."
-  value       = module.aro.api_server_url
-}
-
-output "ingress_ip" {
-  description = "Private ingress IP; the gateway stack's MCP backend host must resolve to it."
-  value       = module.aro.ingress_ip
+output "private_fqdn" {
+  description = "Private API server FQDN for GitOps bootstrap."
+  value       = module.aks.private_fqdn
 }
 
 output "workload_client_ids" {

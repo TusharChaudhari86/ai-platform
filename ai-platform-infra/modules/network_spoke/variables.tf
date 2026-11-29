@@ -1,5 +1,5 @@
 variable "names" {
-  description = "Names from the naming module: spoke_vnet, aro_route, subnet_master, subnet_worker, subnet_private."
+  description = "Names from the naming module: spoke_vnet, aks_route, subnet_system, subnet_user, subnet_private."
   type        = map(string)
 }
 
@@ -14,11 +14,11 @@ variable "resource_group_name" {
 }
 
 variable "network" {
-  description = "Spoke layout. ARO needs two empty subnets; private endpoints share a third."
+  description = "Spoke layout. AKS uses Azure CNI Overlay, so node subnets hold node IPs only (pods get overlay addresses); the user subnet also holds the ingress controller's internal load balancer IP."
   type = object({
     address_space                 = list(string)
-    aro_master_subnet_cidr        = string
-    aro_worker_subnet_cidr        = string
+    aks_system_subnet_cidr        = string
+    aks_user_subnet_cidr          = string
     private_endpoints_subnet_cidr = string
     dns_servers                   = optional(list(string), [])
     hub_vnet_id                   = optional(string)
@@ -28,15 +28,15 @@ variable "network" {
 
   validation {
     condition = alltrue([
-      for cidr in concat(var.network.address_space, [var.network.aro_master_subnet_cidr, var.network.aro_worker_subnet_cidr, var.network.private_endpoints_subnet_cidr]) :
+      for cidr in concat(var.network.address_space, [var.network.aks_system_subnet_cidr, var.network.aks_user_subnet_cidr, var.network.private_endpoints_subnet_cidr]) :
       can(cidrhost(cidr, 0))
     ])
     error_message = "Every address range must be valid CIDR notation."
   }
 
   validation {
-    condition     = tonumber(split("/", var.network.aro_master_subnet_cidr)[1]) <= 27 && tonumber(split("/", var.network.aro_worker_subnet_cidr)[1]) <= 27
-    error_message = "ARO subnets must be /27 or larger."
+    condition     = tonumber(split("/", var.network.aks_system_subnet_cidr)[1]) <= 27 && tonumber(split("/", var.network.aks_user_subnet_cidr)[1]) <= 26
+    error_message = "AKS system subnet must be /27 or larger, user subnet /26 or larger (autoscaling, surge nodes, ingress IP)."
   }
 
   validation {

@@ -8,8 +8,8 @@ unique_suffix   = "<org-code>"
 # G5: approved address space and firewall next hop for this region.
 network = {
   address_space                 = ["<spoke-cidr>"]
-  aro_master_subnet_cidr        = "<aro-master-cidr-/27-or-larger>"
-  aro_worker_subnet_cidr        = "<aro-worker-cidr-/27-or-larger>"
+  aks_system_subnet_cidr        = "<aks-system-cidr-/27-or-larger>"
+  aks_user_subnet_cidr          = "<aks-user-cidr-/26-or-larger>"
   private_endpoints_subnet_cidr = "<private-endpoints-cidr>"
   hub_vnet_id                   = null # "<hub-vnet-resource-id>"
   egress_next_hop_ip            = "<fortinet-next-hop-ip>"

@@ -28,8 +28,8 @@ variable "network" {
   description = "Spoke layout; see modules/network_spoke."
   type = object({
     address_space                 = list(string)
-    aro_master_subnet_cidr        = string
-    aro_worker_subnet_cidr        = string
+    aks_system_subnet_cidr        = string
+    aks_user_subnet_cidr          = string
     private_endpoints_subnet_cidr = string
     dns_servers                   = optional(list(string), [])
     hub_vnet_id                   = optional(string)

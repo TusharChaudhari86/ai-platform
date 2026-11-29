@@ -6,7 +6,7 @@ resource "azurerm_api_management_backend" "mcp" {
   resource_group_name = var.apim.resource_group_name
   protocol            = "http"
   url                 = var.mcp.backend_url
-  description         = "MCP gateway on ARO"
+  description         = "MCP gateway on AKS"
 }
 
 resource "azurerm_api_management_api" "mcp" {

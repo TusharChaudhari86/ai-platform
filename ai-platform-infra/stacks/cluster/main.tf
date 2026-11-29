@@ -5,19 +5,28 @@ module "names" {
   unique_suffix = var.unique_suffix
 }
 
+# The registry lives in the zone's primary region (landing stack, registry.mode = "create").
+module "registry_names" {
+  source        = "../../modules/naming"
+  zone          = var.zone
+  location      = var.registry_primary_location
+  unique_suffix = var.unique_suffix
+}
+
 locals {
   zone_names = module.names.zone
 }
 
-data "azurerm_virtual_network" "spoke" {
-  name                = local.zone_names.spoke_vnet
+# Created by the landing stack, already holding its network and DNS rights.
+data "azurerm_user_assigned_identity" "control_plane" {
+  name                = local.zone_names.aks_identity
   resource_group_name = local.zone_names.rg_landing
 }
 
-data "azurerm_subnet" "aro" {
+data "azurerm_subnet" "aks" {
   for_each = {
-    master = local.zone_names.subnet_master
-    worker = local.zone_names.subnet_worker
+    system = local.zone_names.subnet_system
+    user   = local.zone_names.subnet_user
   }
 
   name                 = each.value
@@ -25,27 +34,28 @@ data "azurerm_subnet" "aro" {
   resource_group_name  = local.zone_names.rg_landing
 }
 
-data "azurerm_route_table" "aro" {
-  name                = local.zone_names.aro_route
-  resource_group_name = local.zone_names.rg_landing
+data "azurerm_container_registry" "platform" {
+  name                = module.registry_names.zone.acr
+  resource_group_name = module.registry_names.zone.rg_landing
 }
 
-module "aro" {
-  source              = "../../modules/aro_cluster"
-  name                = local.zone_names.aro_cluster
+module "aks" {
+  source              = "../../modules/aks_cluster"
+  name                = local.zone_names.aks_cluster
   location            = var.location
   resource_group_name = local.zone_names.rg_cluster
   cluster = merge(var.cluster, {
-    managed_resource_group_name = "rg-${local.zone_names.aro_cluster}-managed"
+    node_resource_group_name = "rg-${local.zone_names.aks_cluster}-nodes"
   })
-  pull_secret = var.pull_secret
-  network = {
-    vnet_id          = data.azurerm_virtual_network.spoke.id
-    master_subnet_id = data.azurerm_subnet.aro["master"].id
-    worker_subnet_id = data.azurerm_subnet.aro["worker"].id
-    route_table_id   = data.azurerm_route_table.aro.id
+  control_plane_identity = {
+    id           = data.azurerm_user_assigned_identity.control_plane.id
+    principal_id = data.azurerm_user_assigned_identity.control_plane.principal_id
   }
-  nodes                       = var.nodes
-  resource_provider_object_id = var.resource_provider_object_id
-  tags                        = var.tags
+  network = {
+    system_subnet_id = data.azurerm_subnet.aks["system"].id
+    user_subnet_id   = data.azurerm_subnet.aks["user"].id
+  }
+  registry_id = data.azurerm_container_registry.platform.id
+  nodes       = var.nodes
+  tags        = var.tags
 }

@@ -3,7 +3,7 @@
 //
 // One run handles one root and key, for example ROOT=dev/core KEY=eastus.
 // Merge requests: static checks only. A maintainer may opt in to a speculative
-// plan (never for forks, never with the pull secret); restrict "Build with
+// plan (never for forks); restrict "Build with
 // Parameters" to maintainers and the manifest repository's webhook account.
 // Protected branch: plan of record, plan checks, approval, apply on the apply pool.
 // Onboarding: triggered by the manifest repository with MANIFEST_REF; plans the
@@ -12,17 +12,6 @@
 def zoneOf(String root) {
   def first = root.tokenize('/')[0]
   return (first == 'prod') ? 'prod' : 'nonprod'
-}
-
-// Run steps with the Red Hat pull secret only for cluster roots. It is needed at
-// plan time too, or the plan would show the secret being removed.
-def withPullSecretIfCluster(Closure body) {
-  // Merge request code never sees the pull secret.
-  if (env.STACK == 'cluster' && env.BRANCH_NAME == 'main') {
-    withCredentials([string(credentialsId: 'aiplat-redhat-pull-secret', variable: 'TF_VAR_pull_secret')]) { body() }
-  } else {
-    body()
-  }
 }
 
 // Onboarding applies only reviewed manifests: MANIFEST_REF must be a full commit
@@ -117,7 +106,7 @@ pipeline {
           }
         }
         script {
-          withPullSecretIfCluster { sh 'PYTHON=.venv/bin/python scripts/ci/terraform_root.sh plan "$ROOT" "$KEY"' }
+          sh 'PYTHON=.venv/bin/python scripts/ci/terraform_root.sh plan "$ROOT" "$KEY"'
           if (env.STACK == 'onboarding') {
             env.ONBOARDING_CLASS = readFile("environments/${params.ROOT}/onboarding-class.txt").trim()
           }
@@ -162,7 +151,7 @@ pipeline {
             echo 'No changes; nothing to apply.'
             return
           }
-          withPullSecretIfCluster { sh 'scripts/ci/terraform_root.sh apply "$ROOT" "$KEY"' }
+          sh 'scripts/ci/terraform_root.sh apply "$ROOT" "$KEY"'
         }
       }
       post {

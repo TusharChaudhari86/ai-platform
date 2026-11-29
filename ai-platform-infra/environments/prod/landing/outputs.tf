@@ -24,3 +24,8 @@ output "app_insights_connection_string" {
   value       = module.stack.app_insights_connection_string
   sensitive   = true
 }
+
+output "aks_control_plane_identity" {
+  description = "See stacks/landing."
+  value       = module.stack.aks_control_plane_identity
+}

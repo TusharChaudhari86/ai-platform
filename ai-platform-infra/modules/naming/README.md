@@ -4,7 +4,7 @@ Single source of resource names (plan §7: roots find each other by deterministi
 
 | Output | Scope | Examples |
 |---|---|---|
-| `zone` | Trust zone and location | resource groups, spoke VNet, ARO cluster, registry, Front Door |
+| `zone` | Trust zone and location | resource groups, spoke VNet, AKS cluster and its control-plane identity, registry, Front Door |
 | `env` | Environment and location | core resource group, Key Vault, Event Hubs namespace, audit storage, model account, workload identities, APIM name prefix |
 
 Resource group names must stay identical to those `environments/bootstrap` creates; the test checks this.

@@ -27,7 +27,7 @@ PROVIDERS=(
   Microsoft.ApiManagement Microsoft.Authorization Microsoft.Cdn Microsoft.CognitiveServices
   Microsoft.Compute Microsoft.ContainerRegistry Microsoft.EventHub Microsoft.Insights
   Microsoft.KeyVault Microsoft.ManagedIdentity Microsoft.Network Microsoft.OperationalInsights
-  Microsoft.RedHatOpenShift Microsoft.Storage
+  Microsoft.ContainerService Microsoft.PolicyInsights Microsoft.Storage
 )
 
 OUT="${OUT_DIR:-.m0-inventory}/$(date -u +%Y%m%dT%H%M%SZ)"
@@ -93,7 +93,7 @@ for zone_sub in "nonprod:$NONPROD_SUBSCRIPTION_ID" "prod:$PROD_SUBSCRIPTION_ID";
 done
 
 for region in $REGIONS; do
-  query "$region-aro-versions" aro get-versions --location "$region" --subscription "$PROD_SUBSCRIPTION_ID"
+  query "$region-aks-versions" aks get-versions --location "$region" --subscription "$PROD_SUBSCRIPTION_ID"
   query "$region-ubuntu-image" vm image list --location "$region" --publisher Canonical \
     --offer ubuntu-24_04-lts --sku server --all --subscription "$PROD_SUBSCRIPTION_ID" --query '[-1]'
   query "$region-models" cognitiveservices model list --location "$region" --subscription "$PROD_SUBSCRIPTION_ID" \

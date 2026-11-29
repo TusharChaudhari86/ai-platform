@@ -4,7 +4,7 @@
 
 | Rule | Fails when |
 |---|---|
-| `protected-delete` | A delete or replace touches an ARO cluster (AzureRM or AzAPI), Key Vault, Event Hubs namespace, storage account, container registry or Cognitive Services account. |
+| `protected-delete` | A delete or replace touches an AKS cluster (AzureRM or AzAPI), Key Vault, Event Hubs namespace, storage account, container registry or Cognitive Services account. |
 | `public-access` | A resource that is not being deleted has `public_network_access_enabled = true` or `public_network_access = "Enabled"`, the root kind is not `edge`, and the resource has no approved `public-access-exception` tag. Each approved value in `APPROVED_PUBLIC_ACCESS_EXCEPTIONS` is bound to one root kind, resource type and address suffix; today only `G4-event-hubs-capture` for the audit storage account in `core`. The same tag on any other resource still fails. |
 | `required-tags` | A create or update of a resource with a `tags` attribute lacks `owner`, `env`, `data-class` or `cost-centre`. Tags unknown until apply are not a failure. |
 | `apim-prefix` | An `azurerm_api_management_*` object has a `name` (or `api_name` when it has no `name`, and `display_name` on named values) that does not start with `aiplat-`. A name unknown until apply, or an object with neither attribute (instance-wide policy or diagnostic), also fails. |

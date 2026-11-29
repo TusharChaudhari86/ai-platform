@@ -10,8 +10,10 @@ resource "azurerm_container_registry" "this" {
   public_network_access_enabled = false
   export_policy_enabled         = false
   network_rule_bypass_option    = "None"
-  zone_redundancy_enabled       = var.registry.zone_redundancy_enabled
-  tags                          = var.tags
+  # AcrPull for the AKS kubelet relies on classic RBAC; ABAC mode would ignore it.
+  role_assignment_mode    = "LegacyRegistryPermissions"
+  zone_redundancy_enabled = var.registry.zone_redundancy_enabled
+  tags                    = var.tags
 
   dynamic "georeplications" {
     for_each = var.registry.geo_replication_locations

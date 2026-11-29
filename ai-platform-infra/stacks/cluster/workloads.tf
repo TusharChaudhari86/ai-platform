@@ -67,7 +67,7 @@ module "workload_identity" {
   location            = var.location
   resource_group_name = module.env_names[each.value.env].env.rg_core
   federation = {
-    issuer_url      = module.aro.oidc_issuer_url
+    issuer_url      = module.aks.oidc_issuer_url
     namespace       = module.env_names[each.value.env].env.namespace
     service_account = each.value.service_account
   }

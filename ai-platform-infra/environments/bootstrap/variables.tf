@@ -147,28 +147,23 @@ variable "bootstrap_admin_group_object_id" {
 }
 
 variable "delegable_roles" {
-  description = "Built-in roles apply-infra may assign, per resource group purpose, and only to service principals. Kept per purpose so that impersonation-capable roles stay where only platform-owned identities live. ARO names follow Microsoft's table for OpenShift 4.19."
+  description = "Built-in roles apply-infra may assign, per resource group purpose, and only to service principals. Kept per purpose so that impersonation-capable roles stay where only platform-owned identities live."
   type = object({
     landing = list(string)
     cluster = list(string)
     core    = list(string)
   })
   default = {
-    # Spoke VNet, subnets and route table: ARO operators and the resource provider.
+    # Spoke subnets and route table (AKS control-plane identity), and the
+    # registry (kubelet identity).
     landing = [
-      "Azure Red Hat OpenShift Cloud Controller Manager",
-      "Azure Red Hat OpenShift Cluster Ingress Operator",
-      "Azure Red Hat OpenShift File Storage Operator",
-      "Azure Red Hat OpenShift Image Registry Operator",
-      "Azure Red Hat OpenShift Machine API Operator",
-      "Azure Red Hat OpenShift Network Operator",
-      "Azure Red Hat OpenShift Service Operator",
+      "AcrPull",
       "Network Contributor",
     ]
-    # Only ARO's own identities live here; Federated Credential lets the cluster
-    # identity federate them and must never be grantable on other groups.
+    # Only the kubelet identity lives here; Managed Identity Operator lets the AKS
+    # control plane assign it to nodes and must never be grantable on other groups.
     cluster = [
-      "Azure Red Hat OpenShift Federated Credential",
+      "Managed Identity Operator",
     ]
     # Environment services: data-plane roles for APIM, Capture and workloads.
     core = [

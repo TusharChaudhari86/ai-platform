@@ -2,13 +2,12 @@
 module "stack" {
   source = "../../../stacks/cluster"
 
-  zone                        = var.zone
-  location                    = var.location
-  unique_suffix               = var.unique_suffix
-  environments                = var.environments
-  cluster                     = var.cluster
-  nodes                       = var.nodes
-  resource_provider_object_id = var.resource_provider_object_id
-  pull_secret                 = var.pull_secret
-  tags                        = var.tags
+  zone                      = var.zone
+  location                  = var.location
+  unique_suffix             = var.unique_suffix
+  environments              = var.environments
+  cluster                   = var.cluster
+  nodes                     = var.nodes
+  registry_primary_location = var.registry_primary_location
+  tags                      = var.tags
 }

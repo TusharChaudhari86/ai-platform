@@ -4,15 +4,15 @@ output "vnet_id" {
 }
 
 output "subnet_ids" {
-  description = "Subnet IDs: aro_master, aro_worker, private_endpoints."
+  description = "Subnet IDs: aks_system, aks_user, private_endpoints."
   value = {
-    aro_master        = azurerm_subnet.aro_master.id
-    aro_worker        = azurerm_subnet.aro_worker.id
+    aks_system        = azurerm_subnet.aks_system.id
+    aks_user          = azurerm_subnet.aks_user.id
     private_endpoints = azurerm_subnet.private_endpoints.id
   }
 }
 
 output "route_table_id" {
-  description = "Route table on the ARO subnets."
-  value       = azurerm_route_table.aro.id
+  description = "Route table on the AKS node subnets (outbound type userDefinedRouting)."
+  value       = azurerm_route_table.aks.id
 }

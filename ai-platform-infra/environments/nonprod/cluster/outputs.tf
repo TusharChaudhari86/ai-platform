@@ -9,14 +9,9 @@ output "oidc_issuer_url" {
   value       = module.stack.oidc_issuer_url
 }
 
-output "api_server_url" {
+output "private_fqdn" {
   description = "See stacks/cluster."
-  value       = module.stack.api_server_url
-}
-
-output "ingress_ip" {
-  description = "See stacks/cluster."
-  value       = module.stack.ingress_ip
+  value       = module.stack.private_fqdn
 }
 
 output "workload_client_ids" {

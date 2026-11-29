@@ -14,7 +14,7 @@ It is applied by a person in the bootstrap admin group, never by Jenkins.
 | Identity | Access |
 |---|---|
 | `plan` | Reader on the subscription; read on all state. Plans run with `-lock=false`. |
-| `apply-infra` | Contributor on landing, cluster and core resource groups; may assign only the roles listed for each group's purpose in `delegable_roles`, only to service principals (the impersonation-capable *Federated Credential* role only in the cluster group); writes landing, cluster and core state |
+| `apply-infra` | Contributor on landing, cluster and core resource groups; may assign only the roles listed for each group's purpose in `delegable_roles`, only to service principals (the impersonation-capable *Managed Identity Operator* role only in the cluster group); writes landing, cluster and core state |
 | `apply-gateway` | Reader on platform resource groups; writes gateway state. APIM rights come from the APIM owner. |
 | `apply-edge` | Contributor on the edge resource group; writes edge state |
 | `apply-onboarding` | Writes onboarding state. Entra rights per gate G3. |
@@ -58,6 +58,6 @@ Later bootstrap changes use the same plan and apply commands with the remote bac
 ## Known limits
 
 - The role assignment condition and the agent cloud-init are tested only against mocked providers. The first real apply is their test.
-- ARO operator role names in `delegable_roles` follow Microsoft's table for OpenShift 4.19; G2's throwaway cluster confirms them.
+- `delegable_roles` holds what AKS needs: Network Contributor and AcrPull on landing groups, Managed Identity Operator on cluster groups only. Private DNS Zone Contributor on the central AKS zone is granted by the network team, outside these groups.
 - Agents install tools at boot from the internet through the firewall. A golden image (`agents.source_image_id`) removes that dependency.
 - During an East US outage the state account must be failed over before Terraform can run in West US.

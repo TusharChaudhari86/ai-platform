@@ -68,8 +68,8 @@ def test_unprotected_delete_is_allowed() -> None:
 
 
 @pytest.mark.parametrize("side", ["before", "after"])
-def test_azapi_aro_cluster_is_protected(side: str) -> None:
-    state = {"type": "Microsoft.RedHatOpenShift/openShiftClusters@2024-08-12-preview"}
+def test_azapi_aks_cluster_is_protected(side: str) -> None:
+    state = {"type": "Microsoft.ContainerService/managedClusters@2025-07-01"}
     change = rc("azapi_resource", ["delete", "create"], **{side: state})
     assert rules(pc.check_protected_deletes([change])) == ["protected-delete"]
 

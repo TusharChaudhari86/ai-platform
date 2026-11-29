@@ -3,38 +3,43 @@ mock_provider "azurerm" {}
 variables {
   names = {
     spoke_vnet     = "vnet-aiplat-nonprod-spoke-eus"
-    aro_route      = "rt-aiplat-nonprod-aro-eus"
-    subnet_master  = "snet-aro-master"
-    subnet_worker  = "snet-aro-worker"
+    aks_route      = "rt-aiplat-nonprod-aks-eus"
+    subnet_system  = "snet-aks-system"
+    subnet_user    = "snet-aks-user"
     subnet_private = "snet-private-endpoints"
   }
   location            = "eastus"
   resource_group_name = "rg-aiplat-nonprod-landing-eus"
   network = {
     address_space                 = ["10.40.0.0/22"]
-    aro_master_subnet_cidr        = "10.40.0.0/24"
-    aro_worker_subnet_cidr        = "10.40.1.0/24"
+    aks_system_subnet_cidr        = "10.40.0.0/24"
+    aks_user_subnet_cidr          = "10.40.1.0/24"
     private_endpoints_subnet_cidr = "10.40.2.0/26"
     egress_next_hop_ip            = "10.0.0.4"
   }
   tags = { owner = "ai-platform" }
 }
 
-run "aro_subnets_meet_cluster_requirements" {
+run "aks_subnets_egress_only_through_the_firewall" {
   command = plan
 
   assert {
     condition = (
-      azurerm_subnet.aro_master.private_link_service_network_policies_enabled == false &&
-      !azurerm_subnet.aro_master.default_outbound_access_enabled &&
-      !azurerm_subnet.aro_worker.default_outbound_access_enabled
+      !azurerm_subnet.aks_system.default_outbound_access_enabled &&
+      !azurerm_subnet.aks_user.default_outbound_access_enabled &&
+      !azurerm_subnet.private_endpoints.default_outbound_access_enabled
     )
-    error_message = "ARO master subnet must allow private link services and no subnet may have default outbound access."
+    error_message = "No subnet may have default outbound access."
   }
 
   assert {
-    condition     = length(azurerm_subnet_route_table_association.aro) == 2 && !azurerm_route_table.aro.bgp_route_propagation_enabled
-    error_message = "Both ARO subnets must route through the firewall without learned routes."
+    condition = (
+      toset(keys(azurerm_subnet_route_table_association.aks)) == toset(["system", "user"]) &&
+      !azurerm_route_table.aks.bgp_route_propagation_enabled &&
+      one(azurerm_route_table.aks.route).address_prefix == "0.0.0.0/0" &&
+      one(azurerm_route_table.aks.route).next_hop_in_ip_address == "10.0.0.4"
+    )
+    error_message = "Both AKS subnets must send all egress to the firewall without learned routes."
   }
 }
 
@@ -49,14 +54,14 @@ run "private_endpoints_accept_only_private_https_and_amqp" {
   }
 }
 
-run "rejects_small_aro_subnet" {
+run "rejects_small_aks_subnet" {
   command = plan
 
   variables {
     network = {
       address_space                 = ["10.40.0.0/22"]
-      aro_master_subnet_cidr        = "10.40.0.0/28"
-      aro_worker_subnet_cidr        = "10.40.1.0/24"
+      aks_system_subnet_cidr        = "10.40.0.0/24"
+      aks_user_subnet_cidr          = "10.40.1.0/27"
       private_endpoints_subnet_cidr = "10.40.2.0/26"
       egress_next_hop_ip            = "10.0.0.4"
     }

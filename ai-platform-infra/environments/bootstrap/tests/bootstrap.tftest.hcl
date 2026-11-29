@@ -263,17 +263,17 @@ run "compliance_holds_legal_hold_on_every_core_group_only" {
   }
 }
 
-run "federated_credential_role_delegable_only_in_cluster_group" {
+run "managed_identity_operator_delegable_only_in_cluster_group" {
   command = plan
 
   override_data {
-    target = data.azurerm_role_definition.delegable["Azure Red Hat OpenShift Federated Credential"]
+    target = data.azurerm_role_definition.delegable["Managed Identity Operator"]
     values = { role_definition_id = "99999999-9999-9999-9999-999999999999" }
   }
 
   assert {
     condition     = strcontains(azurerm_role_assignment.delegated_rbac_admin["apply-infra-eastus|cluster-eastus"].condition, "99999999-9999-9999-9999-999999999999")
-    error_message = "The cluster group delegation must allow the Federated Credential role."
+    error_message = "The cluster group delegation must allow Managed Identity Operator for the kubelet identity."
   }
 
   assert {
@@ -281,6 +281,6 @@ run "federated_credential_role_delegable_only_in_cluster_group" {
       for key, assignment in azurerm_role_assignment.delegated_rbac_admin :
       !strcontains(assignment.condition, "99999999-9999-9999-9999-999999999999") if !endswith(key, "|cluster-eastus")
     ])
-    error_message = "Federated Credential must not be delegable on landing or core groups, where it would allow impersonating workload identities."
+    error_message = "Managed Identity Operator must not be delegable on landing or core groups, where it would allow attaching workload identities to other compute."
   }
 }

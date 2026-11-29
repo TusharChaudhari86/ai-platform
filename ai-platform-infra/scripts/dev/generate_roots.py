@@ -35,10 +35,10 @@ def _roots() -> list[Root]:
     regional_prod = ("eastus", "westus")
     roots = [
         Root("nonprod/landing", "landing", "nonprod", "nonprod-landing", ("eastus",), ("azurerm",)),
-        Root("nonprod/cluster", "cluster", "nonprod", "nonprod-cluster", ("eastus",), ("azurerm", "azapi")),
+        Root("nonprod/cluster", "cluster", "nonprod", "nonprod-cluster", ("eastus",), ("azurerm",)),
         Root("nonprod/edge", "edge", "nonprod", "nonprod-edge", ("global",), ("azurerm", "azurerm.apim")),
         Root("prod/landing", "landing", "prod", "prod-landing", regional_prod, ("azurerm",)),
-        Root("prod/cluster", "cluster", "prod", "prod-cluster", regional_prod, ("azurerm", "azapi")),
+        Root("prod/cluster", "cluster", "prod", "prod-cluster", regional_prod, ("azurerm",)),
         Root("prod/edge", "edge", "prod", "prod-edge", ("global",), ("azurerm", "azurerm.apim")),
     ]
     for env, zone in (("dev", "nonprod"), ("uat", "nonprod"), ("prod", "prod")):
@@ -56,7 +56,6 @@ ROOTS = _roots()
 PROVIDER_REQUIREMENTS = {
     "azurerm": 'azurerm = {\n      source  = "hashicorp/azurerm"\n      version = "~> 5.15"\n    }',
     "azuread": 'azuread = {\n      source  = "hashicorp/azuread"\n      version = "~> 3.10"\n    }',
-    "azapi": 'azapi = {\n      source  = "azure/azapi"\n      version = "~> 2.14"\n    }',
 }
 
 PROVIDER_BLOCKS = {
@@ -71,7 +70,6 @@ PROVIDER_BLOCKS = {
         '  resource_provider_registrations = "none"\n\n  features {}\n}\n'
     ),
     "azuread": 'provider "azuread" {\n  tenant_id = var.tenant_id\n}\n',
-    "azapi": 'provider "azapi" {\n  subscription_id = var.subscription_id\n  tenant_id       = var.tenant_id\n}\n',
 }
 
 ROOT_VARIABLES = {
@@ -98,7 +96,7 @@ def outputs(outputs_tf: str) -> list[tuple[str, bool]]:
 
 def root_only_variables(root: Root, stack_vars: list[str]) -> list[str]:
     needed = ["tenant_id"]
-    if "azurerm" in root.providers or "azapi" in root.providers:
+    if "azurerm" in root.providers:
         needed.insert(0, "subscription_id")
     if "azurerm.apim" in root.providers:
         needed.append("apim_subscription_id")

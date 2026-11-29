@@ -7,31 +7,22 @@ resource "azurerm_virtual_network" "spoke" {
   tags                = var.tags
 }
 
-# ARO subnets carry no NSG: the cluster manages its own unless the preconfigured
-# NSG feature is used. The master subnet must allow private link services.
-resource "azurerm_subnet" "aro_master" {
-  name                                          = var.names.subnet_master
-  resource_group_name                           = var.resource_group_name
-  virtual_network_name                          = azurerm_virtual_network.spoke.name
-  address_prefixes                              = [var.network.aro_master_subnet_cidr]
-  default_outbound_access_enabled               = false
-  private_link_service_network_policies_enabled = false
-
-  service_endpoint {
-    service = "Microsoft.ContainerRegistry"
-  }
-}
-
-resource "azurerm_subnet" "aro_worker" {
-  name                            = var.names.subnet_worker
+# AKS node subnets carry no NSG: AKS manages the NSG on node NICs. No default
+# outbound access: all egress follows the route table to the firewall.
+resource "azurerm_subnet" "aks_system" {
+  name                            = var.names.subnet_system
   resource_group_name             = var.resource_group_name
   virtual_network_name            = azurerm_virtual_network.spoke.name
-  address_prefixes                = [var.network.aro_worker_subnet_cidr]
+  address_prefixes                = [var.network.aks_system_subnet_cidr]
   default_outbound_access_enabled = false
+}
 
-  service_endpoint {
-    service = "Microsoft.ContainerRegistry"
-  }
+resource "azurerm_subnet" "aks_user" {
+  name                            = var.names.subnet_user
+  resource_group_name             = var.resource_group_name
+  virtual_network_name            = azurerm_virtual_network.spoke.name
+  address_prefixes                = [var.network.aks_user_subnet_cidr]
+  default_outbound_access_enabled = false
 }
 
 resource "azurerm_subnet" "private_endpoints" {
@@ -81,8 +72,8 @@ resource "azurerm_subnet_network_security_group_association" "private_endpoints"
 }
 
 # Cluster egress goes to the firewall; learned routes must not bypass it.
-resource "azurerm_route_table" "aro" {
-  name                          = var.names.aro_route
+resource "azurerm_route_table" "aks" {
+  name                          = var.names.aks_route
   location                      = var.location
   resource_group_name           = var.resource_group_name
   bgp_route_propagation_enabled = false
@@ -96,14 +87,14 @@ resource "azurerm_route_table" "aro" {
   }
 }
 
-resource "azurerm_subnet_route_table_association" "aro" {
+resource "azurerm_subnet_route_table_association" "aks" {
   for_each = {
-    master = azurerm_subnet.aro_master.id
-    worker = azurerm_subnet.aro_worker.id
+    system = azurerm_subnet.aks_system.id
+    user   = azurerm_subnet.aks_user.id
   }
 
   subnet_id      = each.value
-  route_table_id = azurerm_route_table.aro.id
+  route_table_id = azurerm_route_table.aks.id
 }
 
 # Spoke side only; the network team creates the hub side.

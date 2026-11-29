@@ -4,7 +4,7 @@ Read-only tools for milestone M0 (plan section 11).
 
 ## inventory.sh
 
-Collects the Azure facts gates G1, G2, G5 and G8 need: resource provider and feature registration, agent VM SKU availability and compute quota per region, ARO versions, model availability, APIM and hub VNet details, private DNS zones and the tenant's consent policy. Every `az` call goes through a guard that refuses anything other than a read.
+Collects the Azure facts gates G1, G2, G5 and G8 need: resource provider and feature registration, agent VM SKU availability and compute quota per region, AKS versions, model availability, APIM and hub VNet details, private DNS zones and the tenant's consent policy. Every `az` call goes through a guard that refuses anything other than a read.
 
 ```bash
 NONPROD_SUBSCRIPTION_ID=... PROD_SUBSCRIPTION_ID=... scripts/m0/inventory.sh
