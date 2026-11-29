@@ -1,12 +1,12 @@
-# Values every stage reads. Replace each <placeholder>.
-subscription_id = "<nonprod-subscription-guid>"
-tenant_id       = "<tenant-guid>"
+# Values every stage reads.
+subscription_id = "00000000-5c4b-4000-8000-000000000001" # Azure subscription 1
+tenant_id       = "00000000-5c4b-4000-8000-000000000002"
 environment     = "dev"
 location        = "eastus"
-unique_suffix   = "<org-code-2-to-6-chars>"
+unique_suffix   = "tdc" # makes globally unique names, e.g. staiplatnonprodtftdc
 
 tags = {
   owner       = "ai-platform"
   data-class  = "internal"
-  cost-centre = "<cost-centre>"
+  cost-centre = "personal-dev"
 }
