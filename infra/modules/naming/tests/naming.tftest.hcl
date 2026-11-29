@@ -41,6 +41,15 @@ run "observability_names_split_shared_and_env" {
   }
 }
 
+run "registry_is_per_zone" {
+  command = plan
+
+  assert {
+    condition     = output.names.registry == "acraiplatnonprodacme"
+    error_message = "One registry per zone, letters and digits only."
+  }
+}
+
 run "uat_shares_the_nonprod_group_and_prod_does_not" {
   command = plan
 

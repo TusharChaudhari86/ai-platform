@@ -23,6 +23,9 @@ locals {
     # Stage 3: one workspace per zone (shared group), one App Insights per environment.
     log_analytics = "log-${local.p}-${local.zone}-${local.rc}"
     app_insights  = "appi-${local.p}-${var.environment}-${local.rc}"
+
+    # Stage 4: one registry per zone; letters and digits only, globally unique.
+    registry = "acr${local.p}${local.zone}${var.unique_suffix}"
   }
 
   # Subnet keys used by every stage that looks a subnet up.

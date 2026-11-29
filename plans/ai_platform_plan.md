@@ -1,7 +1,7 @@
 # AI Platform | Terraform Plan
 
 **Revision:** 4.0 · DEV first, built in stages; supersedes 3.5 (kept on branch `feat/aks`)
-**Status:** Stages 1 and 2 applied in DEV; stage 3 ready to apply. Each later stage is written after the previous one is applied and checked.
+**Status:** Stages 1 to 3 applied in DEV; stage 4 ready to apply. Each later stage is written after the previous one is applied and checked.
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
 ## 1. Goal
