@@ -83,10 +83,10 @@ The last command can return `AuthorizationPermissionMismatch` for a minute or tw
 ## Move this stage's state into the account
 
 1. Check that `../../env/dev/backend.hcl` matches `terraform output backend` (already filled for DEV).
-2. Enable the backend and migrate:
+2. Enable the backend and migrate. In this repo `backend.tf` is already committed, so for a new environment only the `init` is needed:
 
 ```bash
-cp backend.tf.example backend.tf
+cp backend.tf.example backend.tf     # first time only
 terraform init -migrate-state \
   -backend-config=../../env/dev/backend.hcl \
   -backend-config="key=dev/01-foundation.tfstate"
