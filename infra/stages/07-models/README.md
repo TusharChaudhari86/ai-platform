@@ -5,19 +5,19 @@ Creates DEV's Azure OpenAI account and one model deployment. In normal use only 
 | Resource | Name in DEV | Group | Notes |
 |---|---|---|---|
 | Azure OpenAI account | `oai-aiplat-dev-eus-tdc` | `rg-aiplat-dev-eus` | S0; endpoint `https://oai-aiplat-dev-eus-tdc.openai.azure.com/` |
-| Deployment | `gpt-5.4-nano` | — | Model `gpt-5.4-nano` version `2026-03-17`, GlobalStandard, capacity 1 (1,000 tokens per minute) |
+| Deployment | `gpt-5-mini` | — | Model `gpt-5-mini` version `2025-08-07`, GlobalStandard, capacity 1 (1,000 tokens per minute) |
 | Role assignment | — | — | You get Cognitive Services OpenAI User: call models, not change them |
 
 ## Cost
 
-Pay per token; nothing is billed while idle. Nano is the cheapest model family, GlobalStandard the cheapest deployment type. GlobalStandard may process requests in any Azure region; use `DataZoneStandard` to keep them in the US.
+Pay per token; nothing is billed while idle. `gpt-5-mini` is the cheapest chat model this subscription has quota for (`gpt-5.4-nano` has 0 quota), and GlobalStandard is the cheapest deployment type. GlobalStandard may process requests in any Azure region; use `DataZoneStandard` to keep them in the US.
 
 ## Settings
 
 - No API keys: callers use Entra tokens.
 - The account makes no outbound calls of its own.
 - Public access denied except from `openai_allowed_ips` (your IP in DEV, for testing). With an empty list, only the private endpoint (stage 10) reaches it.
-- The deployment stays on its version until Azure retires it (`2027-09-21` for this model).
+- The deployment stays on its version until Azure retires it (`2027-07-13` for this model).
 
 ## Before you start
 
@@ -26,7 +26,7 @@ az provider register --namespace Microsoft.CognitiveServices
 az provider show -n Microsoft.CognitiveServices --query registrationState -o tsv   # wait for: Registered
 
 # Quota for the model in East US (needs at least 1 free)
-az cognitiveservices usage list -l eastus --query "[?contains(name.value, 'gpt-5.4-nano')].{name:name.value, used:currentValue, limit:limit}" -o table
+az cognitiveservices usage list -l eastus --query "[?name.value=='OpenAI.GlobalStandard.gpt-5-mini'].{name:name.value, used:currentValue, limit:limit}" -o table
 
 # Other models available here
 az cognitiveservices model list -l eastus --query "[?kind=='OpenAI' && model.capabilities.chatCompletion=='true'].{name:model.name, version:model.version}" -o table
@@ -80,7 +80,7 @@ az cognitiveservices account deployment list -g $RG -n $OAI --query "[].{name:na
 TOKEN=$(az account get-access-token --resource https://cognitiveservices.azure.com --query accessToken -o tsv)
 curl -s "https://$OAI.openai.azure.com/openai/v1/chat/completions" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"model":"gpt-5.4-nano","messages":[{"role":"user","content":"Say hello in five words."}]}' | jq '.choices[0].message.content, .usage'
+  -d '{"model":"gpt-5-mini","messages":[{"role":"user","content":"Say hello in five words."}]}' | jq '.choices[0].message.content, .usage'
 ```
 
 ## If something goes wrong
@@ -88,7 +88,7 @@ curl -s "https://$OAI.openai.azure.com/openai/v1/chat/completions" \
 | Symptom | Cause |
 |---|---|
 | `MissingSubscriptionRegistration` | Run the `az provider register` line above |
-| `InsufficientQuota` | No free quota for this model in East US; request quota or pick another model from the list |
+| `InsufficientQuota` | No quota for this model and deployment type. List what you have with `az cognitiveservices usage list -l eastus --query "[?limit > \`0\`]" -o table`, pick a model there, or request quota in the Azure AI Foundry portal |
 | `DeploymentModelNotSupported` or unknown version | Model or version not offered in East US; check the model list |
 | `401` or `PermissionDenied` on the test call | Role not effective yet; wait a few minutes |
 | `403` with `Traffic is not from an approved private endpoint` or similar | Your IP changed; update `07-models.tfvars` and re-apply |
