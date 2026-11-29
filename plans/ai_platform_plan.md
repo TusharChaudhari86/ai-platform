@@ -69,7 +69,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 | 6 | `06-audit` | env | Event Hubs namespace and hubs; evidence storage account with `outbox` and `evidence` containers | Event Hubs Standard, 1 unit; storage LRS |
 | 7 | `07-models` | env | Azure OpenAI account and model deployments, local keys off | `gpt-5-mini`, GlobalStandard, 1,000 tokens per minute |
 | 8 | `08-apim` | shared | APIM instance with managed identity, in the APIM subnet | Developer, External mode |
-| 9 | `09-aks` | env | Private AKS cluster and node pools | Free tier, one system pool of 1 `Standard_B2als_v2` node (scales to 2), no user pool, no Container Insights |
+| 9 | `09-aks` | env | Private AKS cluster and node pools | Free tier, one system pool of 1 `Standard_D2als_v6` node (scales to 2), no user pool, no Container Insights |
 
 ### Phase C: configure (connect resources, one at a time)
 

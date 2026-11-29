@@ -7,18 +7,18 @@ Creates DEV's private AKS cluster for `mcp-gateway` (plan D3). Workloads are dep
 | Managed identity | `id-aiplat-dev-eus-aks` | `rg-aiplat-dev-eus` | Control plane. Network Contributor on the VNet, Managed Identity Operator on the kubelet identity |
 | Managed identity | `id-aiplat-dev-eus-aks-kubelet` | `rg-aiplat-dev-eus` | Nodes. AcrPull on the registry |
 | AKS cluster | `aks-aiplat-dev-eus` | `rg-aiplat-dev-eus` | Kubernetes 1.36, Free tier |
-| System node pool | `system` | — | `snet-aks-system`; 1 × `Standard_B2als_v2` (2 vCPU, 4 GB), scales to 2; 30 GB OS disk |
+| System node pool | `system` | — | `snet-aks-system`; 1 × `Standard_D2als_v6` (2 vCPU, 4 GB), scales to 2; 30 GB OS disk |
 | Node resource group | `rg-aiplat-dev-eus-aks-nodes` | — | Created and managed by AKS: node VMs, disks, load balancer, its public IP |
 | Role assignment | — | — | You get Azure Kubernetes Service RBAC Cluster Admin |
 
 ## Cost
 
-About USD 55 a month while running, billed while idle:
+About USD 77 a month while running, billed while idle:
 
 | Item | About |
 |---|---|
 | Control plane (Free tier) | USD 0 |
-| 1 × Standard_B2als_v2 node | USD 27 |
+| 1 × Standard_D2als_v6 node | USD 50 |
 | 30 GB OS disk | USD 5 |
 | Standard load balancer and its public IP (outbound traffic) | USD 22 |
 
@@ -54,7 +54,7 @@ az feature show --namespace Microsoft.Compute --name EncryptionAtHost --query pr
 az provider register --namespace Microsoft.Compute
 
 # vCPU quota for the node size (needs at least 4 free: 2 for the node, 2 for upgrade surge)
-az vm list-usage -l eastus --query "[?name.value=='standardBasv2Family' || name.value=='cores'].{name:name.localizedValue, used:currentValue, limit:limit}" -o table
+az vm list-usage -l eastus -o json | jq -r '.[] | select(.name.value=="standardDalv6Family" or .name.value=="cores") | "\(.name.value) \(.currentValue)/\(.limit)"'
 ```
 
 Values are in `../../env/dev/09-aks.tfvars`.
@@ -118,8 +118,8 @@ az aks check-acr -g $RG -n $AKS --acr acraiplatnonprodtdc.azurecr.io
 |---|---|
 | `MissingSubscriptionRegistration` | Run the provider registrations above |
 | `EncryptionAtHost` not enabled for the subscription | Feature not registered yet, or Microsoft.Compute not re-registered after it |
-| `ErrCode_InsufficientVCPUQuota` for `standardBasv2Family` | New subscriptions start with 0 for this family. Request 4 vCPUs (portal: Quotas > Compute > East US > Standard Basv2 Family vCPUs), then plan and apply again. Or use `Standard_D2als_v6`, which usually has quota but costs about twice as much |
-| `VMSizeNotSupported` or `SkuNotAvailable` | Size not offered in your zone; try `Standard_D2als_v6` |
+| `ErrCode_InsufficientVCPUQuota` | No vCPU quota for the node's VM family. `Standard_B2als_v2` (about half the price) needs `standardBasv2Family` quota; this subscription has 0 and Azure refuses automatic increases in East US (`QuotaNotAvailableForResource`), so only a support request can raise it. DEV therefore uses `Standard_D2als_v6` |
+| `VMSizeNotSupported` or `SkuNotAvailable` | Size not offered in East US; list sizes with `az vm list-skus -l eastus --resource-type virtualMachines -o table` |
 | Kubernetes version not supported | Pick one from `az aks get-versions -l eastus -o table` |
 | `Forbidden` from `kubectl` | Cluster Admin role not effective yet; wait a few minutes |
 | `az aks check-acr` fails | It needs `kubectl` access to the private API server; run the same check later from inside the VNet, or confirm the AcrPull role with `az role assignment list --assignee <kubelet principal_id>` |
