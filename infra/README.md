@@ -18,7 +18,7 @@ Every stage folder has a README. Planned stages describe the intended design; th
 | [04-registry](stages/04-registry): container registry | Applied in DEV |
 | [05-key-vault](stages/05-key-vault): Key Vault | Applied in DEV |
 | [06-audit](stages/06-audit): Event Hubs, evidence storage | Ready to apply |
-| [07-models](stages/07-models): Azure OpenAI | Planned: README only |
+| [07-models](stages/07-models): Azure OpenAI | Ready to apply |
 | [08-apim](stages/08-apim): API Management | Planned: README only |
 | [09-aks](stages/09-aks): AKS cluster | Planned: README only |
 | [10-private-access](stages/10-private-access): private endpoints and DNS | Planned: README only |

@@ -67,7 +67,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 | 4 | `04-registry` | shared | Container registry, no admin user, Entra only | Standard (public, no private endpoint); Premium in production |
 | 5 | `05-key-vault` | env | Key Vault, RBAC only, public access off except your IP | Standard; 7-day recovery and purge protection off in DEV |
 | 6 | `06-audit` | env | Event Hubs namespace and hubs; evidence storage account with `outbox` and `evidence` containers | Event Hubs Standard, 1 unit; storage LRS |
-| 7 | `07-models` | env | Azure OpenAI account and model deployments, local keys off | One deployment, small quota |
+| 7 | `07-models` | env | Azure OpenAI account and model deployments, local keys off | `gpt-5.4-nano`, GlobalStandard, 1,000 tokens per minute |
 | 8 | `08-apim` | shared | APIM instance with managed identity | Developer or Basic v2, decided at this stage |
 | 9 | `09-aks` | env | Private AKS cluster and node pools | Free tier, one system and one user node pool, 1 to 3 nodes |
 
@@ -121,7 +121,7 @@ Production later adds `env/prod/` and runs the same folders.
 |---|---|
 | Stage 1 | Subscription ID, tenant ID, a 2–6 character organisation code for globally unique names, your public IP, cost centre |
 | Stage 2 | Decided for DEV: `10.20.0.0/22`, no hub firewall (AKS egress uses its load balancer) |
-| Stage 7 | Approved model and version, and quota in East US |
+| Stage 7 | Decided for DEV: `gpt-5.4-nano` `2026-03-17`, GlobalStandard, capacity 1 |
 | Stage 8 | APIM tier (Developer has no SLA but is cheapest; v2 tiers are needed for some LLM token policies) |
 | Stage 9 | Kubernetes version (1.32 or later), cluster admin group |
 | Stage 11 | Whether user consent is blocked in the tenant; groups for platform users |

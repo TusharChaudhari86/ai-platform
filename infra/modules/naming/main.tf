@@ -39,6 +39,9 @@ locals {
     evidence_storage   = "st${local.p}${var.environment}ev${var.unique_suffix}"
     evidence_container = "evidence"
     outbox_container   = "outbox"
+
+    # Stage 7: per environment; also the globally unique custom subdomain.
+    openai = "oai-${local.p}-${var.environment}-${local.rc}-${var.unique_suffix}"
   }
 
   # Subnet keys used by every stage that looks a subnet up.

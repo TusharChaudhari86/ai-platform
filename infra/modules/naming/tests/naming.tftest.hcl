@@ -72,6 +72,15 @@ run "audit_names_are_per_environment" {
   }
 }
 
+run "openai_is_per_environment" {
+  command = plan
+
+  assert {
+    condition     = output.names.openai == "oai-aiplat-dev-eus-acme"
+    error_message = "One Azure OpenAI account per environment."
+  }
+}
+
 run "rejects_a_key_vault_name_over_24_characters" {
   command = plan
 
