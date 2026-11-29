@@ -49,7 +49,7 @@ Personas: `vdi-user` and `power-user` (shared VDI client, delegated), `llm-only-
 | File | Stands in for | Follows |
 |---|---|---|
 | [harness/apim_sim.py](harness/apim_sim.py) | The platform APIs in APIM | `modules/apim_ai_gateway/policies/*.tftpl`, step by step |
-| [harness/mcp_gateway.py](harness/mcp_gateway.py) | `mcp-gateway` on ARO | Plan D7, D8, D12, D13, §4 |
+| [harness/mcp_gateway.py](harness/mcp_gateway.py) | `mcp-gateway` on AKS | Plan D7, D8, D12, D13, §4 |
 | [harness/mock_entra.py](harness/mock_entra.py), [harness/tokens.py](harness/tokens.py) | Entra ID and `validate-azure-ad-token` | Plan D15 |
 | [harness/audit.py](harness/audit.py) | Event Hubs and the blob outbox | Plan §4, §9.2 |
 | [harness/stubs.py](harness/stubs.py) | ServiceNow/Jira MCP servers, Varonis Atlas, Azure OpenAI | |
@@ -95,5 +95,5 @@ These need a real tenant or subscription (plan §12):
 - Whether the policy XML parses and behaves the same in APIM, and APIM's real rate-limit and token-limit counting.
 - Entra consent, assignment-required, identifier URIs per server and connector sign-in (G7).
 - Event Hubs Capture into immutable storage with legal hold (G4); Private Link, WAF, RBAC, ABAC conditions, Azure Policy.
-- ARO, workload identity federation and the real on-behalf-of exchange.
+- AKS, workload identity federation and the real on-behalf-of exchange.
 - Varonis rate limits and latency (G9), and load at the §5.1 figures.

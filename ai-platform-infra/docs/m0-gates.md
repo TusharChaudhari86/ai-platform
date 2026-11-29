@@ -5,13 +5,13 @@ Gates are defined in plan §12. A gate closes when it has a written result or it
 | Gate | Question in short | Owner | Evidence | Blocks | Status |
 |---|---|---|---|---|---|
 | G1 | APIM tier, network mode, headroom, shared or dedicated | APIM owner | `apim-*.json`: `sku`, `vnetType`, `platformVersion` | `gateway`, `edge` | Open |
-| G2 | Terraform can create a managed-identity ARO cluster | Platform | Throwaway cluster plan and apply log; `*-aro-versions.json` | `cluster` | Open. azurerm 5.15 supports `platform_workload_identity_profile` natively, so no AzAPI resource is needed; a real apply is still required |
+| G2 | Terraform can create the private AKS cluster: central private DNS zone, UDR egress through the firewall, FIPS and host-encrypted zonal pools, Entra-only access, workload identity | Platform, Network | Throwaway cluster plan and apply log through the pipeline identities; `*-aks-versions.json`; network team's DNS role grant | `cluster` | Open. `modules/aks_cluster` validates against azurerm 5.15 with mocked providers; a real apply is still required |
 | G3 | App role assignment without tenant-wide escalation | Identity | Written decision | `onboarding` (needed by M2) | Open |
 | G4 | Capture and gateway writes into an immutable container | Platform | DEV test log | `core` audit settings | Open |
 | G5 | CIDRs, hub, firewall next hop, DNS zones, private paths | Network | `hub-*.json`, `private-dns-zones.json`, approved CIDR request | `bootstrap`, `landing` | Open |
 | G6 | Approval for agent pools and bootstrap operator | Platform, Jenkins | Change approval | `bootstrap` | Open |
 | G7 | Claude Code helper and connector sign-in against Entra | Platform, Identity | Spike result ([spike/m0-signin](../spike/m0-signin)) | Identifier URI in `gateway`, `edge`; per-server paths (D14) | Open. Spike research: Entra likely needs each MCP server's full URL as an identifier URI, which conflicts with one path per server; test matrix rows decide it |
-| G8 | West US: ARO, model quota, no zones, RTO/RPO | Platform, Risk | `westus-*.json`, `westus3-*.json` | Production regional roots | Open |
+| G8 | West US: AKS, model quota, no zones, RTO/RPO | Platform, Risk | `westus-*.json`, `westus3-*.json` | Production regional roots | Open |
 | G9 | Varonis rate limit and response time | Vendor management | Vendor commitment | UAT | Open |
 
 ## Bootstrap prerequisites

@@ -21,8 +21,8 @@ Jenkinsfile     Terraform pipeline (plan §8)
 |---|---|
 | [naming](modules/naming) | Every resource name; roots find each other by name |
 | [ops_region](modules/ops_region) | Terraform agent pools and state private endpoint (bootstrap) |
-| [network_spoke](modules/network_spoke) | Spoke VNet, ARO subnets, private endpoint subnet, firewall route |
-| [aro_cluster](modules/aro_cluster) | Private ARO with managed identities and workload identity |
+| [network_spoke](modules/network_spoke) | Spoke VNet, AKS node subnets, private endpoint subnet, firewall route |
+| [aks_cluster](modules/aks_cluster) | Private AKS: Entra-only access, overlay networking, workload identity |
 | [key_vault](modules/key_vault), [audit](modules/audit), [model_backend](modules/model_backend) | Environment services |
 | [workload_identity](modules/workload_identity) | Secretless identity per workload |
 | [platform_api](modules/platform_api), [app_onboarding](modules/app_onboarding) | Entra platform API and per-app grants |
@@ -67,7 +67,7 @@ To exercise the runtime rules (token checks, kill switch, Varonis timeouts, capt
 
 ## Versions
 
-Terraform 1.17.2 on agents, `>= 1.9` required. azurerm `~> 5.15`, azuread `~> 3.10`, azapi `~> 2.14`, locked per root for linux_amd64, darwin_arm64 and darwin_amd64. azurerm 5.x registers no resource providers; the cloud team does, and `scripts/m0/inventory.sh` reports their state.
+Terraform 1.17.2 on agents, `>= 1.9` required. azurerm `~> 5.15`, azuread `~> 3.10`, locked per root for linux_amd64, darwin_arm64 and darwin_amd64. azurerm 5.x registers no resource providers; the cloud team does, and `scripts/m0/inventory.sh` reports their state.
 
 ## Status
 

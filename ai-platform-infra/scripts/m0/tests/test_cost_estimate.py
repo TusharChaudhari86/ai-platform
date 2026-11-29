@@ -55,7 +55,7 @@ def tier(price: float, minimum: float = 0.0, meter: str = "m", unit: str = "1 GB
 def test_repo_sizing_loads_and_covers_required_lines() -> None:
     sizing = ce.load_sizing(ce.DEFAULT_SIZING)
     names = " ".join(i.name for i in sizing.items)
-    for fragment in ("ARO nonprod eastus", "ARO prod eastus", "ARO prod westus", "worker licence",
+    for fragment in ("AKS nonprod eastus", "AKS prod eastus", "AKS prod westus", "control plane",
                      "Event Hubs Premium", "Front Door", "Terraform agents", "month 1", "month 12",
                      "Key Vault", "Log Analytics", "ACR Premium", "geo-replica"):
         assert fragment in names

@@ -13,90 +13,90 @@ currency = "USD"
 totals = ["Month 1", "Month 12"]
 assumptions = [
   "Every resource runs all month (730 hours). No reservations, savings plans or Azure Hybrid Benefit.",
-  "ARO starting shape per cluster: 3 control plane Standard_D8s_v5 and 3 workers Standard_D4s_v5 (Linux). Workers also pay the ARO licence; control plane nodes do not.",
+  "AKS starting shape per cluster: Standard tier control plane (uptime SLA), system pool 3 x Standard_D4s_v5 and user pool 3 x Standard_D4s_v5 (Linux), at the autoscaler minimum. No licence fee.",
   "Three clusters: nonprod East US (DEV and UAT share it), production East US, production West US warm standby at full size.",
   "Evidence grows 20 GB a day (upper end of plan section 5.1, before compression) and stays in the hot tier. Month N is billed on the average stored that month: month 1 about 304 GB, month 12 about 6,996 GB. Lifecycle moves to cool and archive would lower this.",
-  "Log Analytics: 30 GB a day in total (about 8 GB a day per ARO cluster for platform and audit logs, about 6 GB a day of APIM, Front Door, Event Hubs and Key Vault diagnostics), Analytics tier, default retention. Zero if the SOC workspace carries it (open input, plan section 13).",
+  "Log Analytics: 30 GB a day in total (about 8 GB a day per AKS cluster for platform and audit logs, about 6 GB a day of APIM, Front Door, Event Hubs and Key Vault diagnostics), Analytics tier, default retention. Zero if the SOC workspace carries it (open input, plan section 13).",
   "Key Vault: four Standard vaults (DEV, UAT, production East US and West US), about 1.75 million operations each a month (10 gateway replicas x 20 secrets x a refresh every 5 minutes).",
 ]
 
-# --- ARO: nonprod East US ---------------------------------------------------
+# --- AKS: nonprod East US -------------------------------------------------
 
 [[item]]
-name = "ARO nonprod eastus: control plane VMs"
+name = "AKS nonprod eastus: control plane"
+count = 1
+units_each = 730
+unit = "1 Hour"
+note = "Standard tier (uptime SLA)"
+filter = { serviceName = "Azure Kubernetes Service", armRegionName = "eastus", productName = "Azure Kubernetes Service", skuName = "Standard", meterName = "Standard Uptime SLA" }
+
+[[item]]
+name = "AKS nonprod eastus: system pool VMs"
 count = 3
 units_each = 730
 unit = "1 Hour"
-note = "3 x Standard_D8s_v5, Linux"
-filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D8s_v5" }
-
-[[item]]
-name = "ARO nonprod eastus: worker VMs"
-count = 3
-units_each = 730
-unit = "1 Hour"
-note = "3 x Standard_D4s_v5, Linux. UAT's own worker nodes (plan 9.3) not included"
+note = "3 x Standard_D4s_v5, Linux, autoscaler minimum"
 filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
 
 [[item]]
-name = "ARO nonprod eastus: worker licence"
+name = "AKS nonprod eastus: user pool VMs"
 count = 3
 units_each = 730
 unit = "1 Hour"
-note = "ARO licence, 4 vCPU meter per worker; global meter"
-filter = { serviceName = "Virtual Machines Licenses", productName = "Azure Red Hat OpenShift General Purpose", skuName = "4 vCPU" }
+note = "3 x Standard_D4s_v5, Linux, autoscaler minimum. UAT node pool (plan 9.3) not included"
+filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
 
-# --- ARO: production East US ------------------------------------------------
-
-[[item]]
-name = "ARO prod eastus: control plane VMs"
-count = 3
-units_each = 730
-unit = "1 Hour"
-note = "3 x Standard_D8s_v5, Linux"
-filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D8s_v5" }
+# --- AKS: production East US ----------------------------------------------
 
 [[item]]
-name = "ARO prod eastus: worker VMs"
+name = "AKS prod eastus: control plane"
+count = 1
+units_each = 730
+unit = "1 Hour"
+note = "Standard tier (uptime SLA)"
+filter = { serviceName = "Azure Kubernetes Service", armRegionName = "eastus", productName = "Azure Kubernetes Service", skuName = "Standard", meterName = "Standard Uptime SLA" }
+
+[[item]]
+name = "AKS prod eastus: system pool VMs"
 count = 3
 units_each = 730
 unit = "1 Hour"
-note = "3 x Standard_D4s_v5, Linux. Autoscaling above 3 not included"
+note = "3 x Standard_D4s_v5, Linux, autoscaler minimum"
 filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
 
 [[item]]
-name = "ARO prod eastus: worker licence"
+name = "AKS prod eastus: user pool VMs"
 count = 3
 units_each = 730
 unit = "1 Hour"
-note = "ARO licence, 4 vCPU meter per worker; global meter"
-filter = { serviceName = "Virtual Machines Licenses", productName = "Azure Red Hat OpenShift General Purpose", skuName = "4 vCPU" }
+note = "3 x Standard_D4s_v5, Linux, autoscaler minimum. Autoscaling above 3 not included"
+filter = { serviceName = "Virtual Machines", armRegionName = "eastus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
 
-# --- ARO: production West US ------------------------------------------------
-
-[[item]]
-name = "ARO prod westus: control plane VMs"
-count = 3
-units_each = 730
-unit = "1 Hour"
-note = "3 x Standard_D8s_v5, Linux. Warm standby"
-filter = { serviceName = "Virtual Machines", armRegionName = "westus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D8s_v5" }
+# --- AKS: production West US ----------------------------------------------
 
 [[item]]
-name = "ARO prod westus: worker VMs"
+name = "AKS prod westus: control plane"
+count = 1
+units_each = 730
+unit = "1 Hour"
+note = "Standard tier (uptime SLA)"
+filter = { serviceName = "Azure Kubernetes Service", armRegionName = "westus", productName = "Azure Kubernetes Service", skuName = "Standard", meterName = "Standard Uptime SLA" }
+
+[[item]]
+name = "AKS prod westus: system pool VMs"
 count = 3
 units_each = 730
 unit = "1 Hour"
-note = "3 x Standard_D4s_v5, Linux. Warm standby"
+note = "3 x Standard_D4s_v5, Linux, autoscaler minimum"
 filter = { serviceName = "Virtual Machines", armRegionName = "westus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
 
 [[item]]
-name = "ARO prod westus: worker licence"
+name = "AKS prod westus: user pool VMs"
 count = 3
 units_each = 730
 unit = "1 Hour"
-note = "ARO licence, 4 vCPU meter per worker; global meter"
-filter = { serviceName = "Virtual Machines Licenses", productName = "Azure Red Hat OpenShift General Purpose", skuName = "4 vCPU" }
+note = "3 x Standard_D4s_v5, Linux, autoscaler minimum. Autoscaling above 3 not included"
+filter = { serviceName = "Virtual Machines", armRegionName = "westus", productName = "Virtual Machines Dsv5 Series", skuName = "Standard_D4s_v5" }
 
 # --- Event Hubs Premium -----------------------------------------------------
 

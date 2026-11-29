@@ -9,15 +9,15 @@ Azure Hybrid Benefit applied. Quantities are planning assumptions (plan sections
 
 | Line | Quantity | Unit price | Monthly USD | Note |
 |---|---:|---:|---:|---|
-| ARO nonprod eastus: control plane VMs | 2,190 x 1 Hour | 0.384 / 1 Hour | 840.96 | 3 x Standard_D8s_v5, Linux |
-| ARO nonprod eastus: worker VMs | 2,190 x 1 Hour | 0.192 / 1 Hour | 420.48 | 3 x Standard_D4s_v5, Linux. UAT's own worker nodes (plan 9.3) not included |
-| ARO nonprod eastus: worker licence | 2,190 x 1 Hour | 0.171 / 1 Hour | 374.49 | ARO licence, 4 vCPU meter per worker; global meter |
-| ARO prod eastus: control plane VMs | 2,190 x 1 Hour | 0.384 / 1 Hour | 840.96 | 3 x Standard_D8s_v5, Linux |
-| ARO prod eastus: worker VMs | 2,190 x 1 Hour | 0.192 / 1 Hour | 420.48 | 3 x Standard_D4s_v5, Linux. Autoscaling above 3 not included |
-| ARO prod eastus: worker licence | 2,190 x 1 Hour | 0.171 / 1 Hour | 374.49 | ARO licence, 4 vCPU meter per worker; global meter |
-| ARO prod westus: control plane VMs | 2,190 x 1 Hour | 0.448 / 1 Hour | 981.12 | 3 x Standard_D8s_v5, Linux. Warm standby |
-| ARO prod westus: worker VMs | 2,190 x 1 Hour | 0.224 / 1 Hour | 490.56 | 3 x Standard_D4s_v5, Linux. Warm standby |
-| ARO prod westus: worker licence | 2,190 x 1 Hour | 0.171 / 1 Hour | 374.49 | ARO licence, 4 vCPU meter per worker; global meter |
+| AKS nonprod eastus: control plane | 730 x 1 Hour | 0.10 / 1 Hour | 73.00 | Standard tier (uptime SLA) |
+| AKS nonprod eastus: system pool VMs | 2,190 x 1 Hour | 0.192 / 1 Hour | 420.48 | 3 x Standard_D4s_v5, Linux, autoscaler minimum |
+| AKS nonprod eastus: user pool VMs | 2,190 x 1 Hour | 0.192 / 1 Hour | 420.48 | 3 x Standard_D4s_v5, Linux, autoscaler minimum. UAT node pool (plan 9.3) not included |
+| AKS prod eastus: control plane | 730 x 1 Hour | 0.10 / 1 Hour | 73.00 | Standard tier (uptime SLA) |
+| AKS prod eastus: system pool VMs | 2,190 x 1 Hour | 0.192 / 1 Hour | 420.48 | 3 x Standard_D4s_v5, Linux, autoscaler minimum |
+| AKS prod eastus: user pool VMs | 2,190 x 1 Hour | 0.192 / 1 Hour | 420.48 | 3 x Standard_D4s_v5, Linux, autoscaler minimum. Autoscaling above 3 not included |
+| AKS prod westus: control plane | 730 x 1 Hour | 0.10 / 1 Hour | 73.00 | Standard tier (uptime SLA) |
+| AKS prod westus: system pool VMs | 2,190 x 1 Hour | 0.224 / 1 Hour | 490.56 | 3 x Standard_D4s_v5, Linux, autoscaler minimum |
+| AKS prod westus: user pool VMs | 2,190 x 1 Hour | 0.224 / 1 Hour | 490.56 | 3 x Standard_D4s_v5, Linux, autoscaler minimum. Autoscaling above 3 not included |
 | Event Hubs Premium: DEV | 730 x 1 Hour | 1.027 / 1 Hour | 749.71 | 1 processing unit, eastus |
 | Event Hubs Premium: UAT | 730 x 1 Hour | 1.027 / 1 Hour | 749.71 | 1 processing unit, eastus. Raised to 2 during the M6 load test |
 | Event Hubs Premium: prod eastus | 1,460 x 1 Hour | 1.027 / 1 Hour | 1,499.42 | 2 processing units (plan 5.2) |
@@ -32,16 +32,16 @@ Azure Hybrid Benefit applied. Quantities are planning assumptions (plan sections
 | Log Analytics ingestion | 912.50 x 1 GB | 2.2874 / 1 GB effective (tiered) | 2,087.25 | Assumed 30 GB/day, Analytics tier; first 5 GB a month free. See assumptions |
 | ACR Premium registries | 60.83 x 1/Day | 1.6666 / 1/Day | 101.38 | 1 nonprod + 1 prod registry, eastus. Storage above the included 500 GB not included |
 | ACR Premium geo-replica | 30.42 x 1/Day | 1.6666 / 1/Day | 50.69 | Production registry replicated to westus |
-| **Total, Month 1** | | | **13,445.82** | |
-| **Total, Month 12** | | | **13,759.01** | |
+| **Total, Month 1** | | | **11,209.83** | |
+| **Total, Month 12** | | | **11,523.02** | |
 
 ## Assumptions
 
 - Every resource runs all month (730 hours). No reservations, savings plans or Azure Hybrid Benefit.
-- ARO starting shape per cluster: 3 control plane Standard_D8s_v5 and 3 workers Standard_D4s_v5 (Linux). Workers also pay the ARO licence; control plane nodes do not.
+- AKS starting shape per cluster: Standard tier control plane (uptime SLA), system pool 3 x Standard_D4s_v5 and user pool 3 x Standard_D4s_v5 (Linux), at the autoscaler minimum. No licence fee.
 - Three clusters: nonprod East US (DEV and UAT share it), production East US, production West US warm standby at full size.
 - Evidence grows 20 GB a day (upper end of plan section 5.1, before compression) and stays in the hot tier. Month N is billed on the average stored that month: month 1 about 304 GB, month 12 about 6,996 GB. Lifecycle moves to cool and archive would lower this.
-- Log Analytics: 30 GB a day in total (about 8 GB a day per ARO cluster for platform and audit logs, about 6 GB a day of APIM, Front Door, Event Hubs and Key Vault diagnostics), Analytics tier, default retention. Zero if the SOC workspace carries it (open input, plan section 13).
+- Log Analytics: 30 GB a day in total (about 8 GB a day per AKS cluster for platform and audit logs, about 6 GB a day of APIM, Front Door, Event Hubs and Key Vault diagnostics), Analytics tier, default retention. Zero if the SOC workspace carries it (open input, plan section 13).
 - Key Vault: four Standard vaults (DEV, UAT, production East US and West US), about 1.75 million operations each a month (10 gateway replicas x 20 secrets x a refresh every 5 minutes).
 
 ## Excluded

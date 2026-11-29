@@ -1,6 +1,6 @@
 # AI Platform | Terraform Infrastructure Plan
 
-**Revision:** 3.4 · aligned to the MCP Flow Architecture diagram; design review fixes and implementation findings applied; supersedes 2.1  
+**Revision:** 3.5 · cluster platform changed from ARO to AKS (D3); aligned to the MCP Flow Architecture diagram; design review fixes and implementation findings applied; supersedes 2.1  
 **Status:** Build plan. The decisions in §2 are made. The gates in §12 must pass before the affected root is coded. M0 can start now.  
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration. Service code, Helm, Argo CD applications, Jenkins job definitions and VDI client configuration stay out of scope. §4 still fixes the runtime shape, because it determines the identities, network paths and audit resources Terraform has to create.
 
@@ -10,7 +10,7 @@ One governed entry point for every AI workload in the organisation, so that appl
 
 | Path | Traffic | Governed by |
 |---|---|---|
-| MCP, private | VDI developer tools (Claude Code CLI, IDE extensions) and enterprise apps calling tools | APIM, then the MCP gateway on ARO |
+| MCP, private | VDI developer tools (Claude Code CLI, IDE extensions) and enterprise apps calling tools | APIM, then the MCP gateway on AKS |
 | MCP, public | Claude Enterprise custom connector calling the gateway from Anthropic's cloud | Front Door WAF, Private Link, APIM, then the same gateway |
 | Claude first-party | Claude Desktop and Web transcripts and usage, Microsoft 365 connector activity, which do not pass through the gateway | First-party ingestors into the event stream via Purview |
 | LLM | Apps and agents calling models | APIM AI gateway policies in front of Azure OpenAI / Foundry. Not on the MCP diagram; added because chatbots and agents need governed model access. |
@@ -23,7 +23,7 @@ One governed entry point for every AI workload in the organisation, so that appl
 |---|---|---|
 | D1 | LLM access goes through APIM AI gateway policies to Azure OpenAI / Foundry. No custom LLM gateway service. | LLM path works without the cluster and fails independently of it. |
 | D2 | Onboarding is a Git manifest. The pipeline grants access in Entra; the same file feeds the runtime catalogue. | Entra holds the access record. One source of truth. |
-| D3 | ARO is created new, as a managed-identity cluster with workload identity. | No stored cluster credentials. Terraform support must be proven first (G2). |
+| D3 | AKS is created new: private API server, Entra-only access with Azure RBAC, Azure CNI Overlay with Cilium network policy, egress only through the firewall, workload identity. Replaces ARO (revision 3.5). | No stored cluster credentials, no pull secret, no OpenShift licence. Natively supported by azurerm. The central private DNS zone and UDR egress must be proven first (G2). |
 | D4 | Existing APIM is referenced, never owned. Non-production and production are separate instances. | The platform owns only `aiplat-` prefixed child objects. A shared instance also shares its managed identity with every other API on it; see §5 and G1. |
 | D5 | Two trust zones follow the APIM split: **nonprod** (DEV and UAT) and **prod**. | DEV and UAT share one cluster and are separated by namespace, identity and data resources. |
 | D6 | Production runs in East US (primary) with West US as secondary, as the diagram states. Non-production is East US only. | Network, cluster, vault, audit and model resources exist in both production regions. Topology is warm standby until RTO/RPO say otherwise (G8). |
@@ -59,7 +59,7 @@ flowchart TB
     APIM -. validate-jwt .-> ID
     APIM -->|LLM API| AOAI[Azure OpenAI / Foundry]
     APIM -->|MCP API, one path per server| GW
-    subgraph ARO[Private ARO]
+    subgraph AKS[Private AKS]
         GW[mcp-gateway - 1 capture and kill switch, 2 server access, 3 policy, 4 server credentials]
         ING[first-party-ingest]
     end
@@ -89,7 +89,7 @@ flowchart TB
 | `mcp-gateway` | The whole MCP pipeline in one process, in diagram order. **1 Capture and kill switch:** record the request, refuse if a kill switch applies, record the response on the way back, retry the event stream then fall back to the outbox, otherwise error. **2 Server access:** for API-key servers, check the caller's entitlement. **3 Policy:** Varonis Atlas check on tool arguments and tool results. **4 Server credentials:** per server type, either an on-behalf-of exchange for the user or a vendor token from Key Vault. Then proxy through the egress path. | Event Hubs sender; blob writer on the outbox and evidence containers; Key Vault Secrets User; trusted by the platform API for the on-behalf-of exchange |
 | `first-party-ingest` | Pulls Claude transcripts, usage and Microsoft 365 connector activity and publishes them to the event stream via Purview. | Key Vault Secrets User on its own secrets; Event Hubs sender on the first-party hub |
 
-Egress is network configuration (OpenShift egress IPs, network policy, route table to Fortinet), not a service.
+Egress is network configuration (Cilium network policy, route table to Fortinet, node pools and subnets the firewall can tell apart), not a service.
 
 The gateway re-validates the Entra token that APIM forwards and does not trust identity headers. The only headers it trusts from APIM are the kill switch values, which APIM always overwrites. Cluster ingress accepts traffic only from APIM. The client's token is never forwarded to an MCP server.
 
@@ -120,7 +120,7 @@ The gateway re-validates the Entra token that APIM forwards and does not trust i
 | APIM policy change | A bad policy hits all traffic at once. | Changes reach nonprod first by the same commit. In production a new API revision is created, smoke-tested on its revision URL, then made current. |
 | Tenant-wide Graph permission for onboarding | `AppRoleAssignment.ReadWrite.All` can be used to escalate to Global Administrator. | Mechanism decided at G3. |
 | One broken manifest | A client app deleted by its owner makes the whole environment's onboarding plan fail. | The pipeline validates every manifest before each plan. A manifest whose client Entra confirms as deleted is reported to its owner and excluded, so it cannot block others. |
-| Pipeline on the cluster it creates | Terraform cannot run on a cluster that does not exist yet, and a nonprod cluster must not hold production apply identities. | Private VM scale set agent pool per zone (G6). ARO agents only for post-apply tests. |
+| Pipeline on the cluster it creates | Terraform cannot run on a cluster that does not exist yet, and a nonprod cluster must not hold production apply identities. | Private VM scale set agent pool per zone (G6). Cluster-hosted agents only for post-apply tests. |
 | Azure OpenAI throttling | 429 responses to apps. | Per-app token limits below the deployment quota. Backend pool across regions with a circuit breaker. |
 
 **Kill switch operation.** Named values `aiplat-<env>-kill-switch` (global) and `aiplat-<env>-kill-list` (client IDs and server names), one pair per environment because DEV and UAT share an APIM instance. Terraform creates them and ignores later changes to their values. A custom role scoped to those two named values is assigned to the on-call group. Entries in the list are copied into Git afterwards by disabling the manifest, then removed from the list. Measure propagation time in UAT and run a drill before production. If the capture path itself is unavailable, calls already fail; the network block remains the separate emergency control.
@@ -158,7 +158,7 @@ The cheapest way to lower the ramp is a short server list in the managed configu
 | Catalogue size | One Kubernetes object per manifest; the gateway watches them and keeps an in-memory index. No single-object size limit and no database. |
 | Gateway capacity | Three replicas minimum across zones, autoscaling on in-flight requests to about ten. Worker nodes autoscale. Starting point, confirmed in UAT. |
 | Event Hubs | Two processing units in production as a starting point for the peak above. |
-| Egress | A pool of egress IPs for the gateway namespace and keep-alive connection reuse to upstream servers. |
+| Egress | Egress through the firewall from the user node pool, SNAT capacity sized for the gateway, and keep-alive connection reuse to upstream servers. |
 | APIM | The platform needs committed headroom of about 1,500 requests per second for MCP, plus the LLM load once known (G1). |
 | Varonis | 600 checks per second at peak must sit inside the vendor's committed limit (G9). |
 
@@ -236,7 +236,7 @@ A state is split only where the owner, the credentials or the blast radius diffe
 ai-platform-infra/
   modules/
     network_spoke/        # VNet, subnets, NSGs, route tables, DNS zone links
-    aro_cluster/          # cluster, operator identities and their role assignments
+    aks_cluster/          # cluster, kubelet identity, node pools
     key_vault/
     audit/                # Event Hubs namespace, hubs, consumer groups, Capture, audit storage
     model_backend/        # Azure OpenAI / Foundry account, deployments
@@ -248,7 +248,7 @@ ai-platform-infra/
   environments/
     bootstrap/            # operations VNet, agent pool, state storage, pipeline identities; once per zone
     nonprod/landing/      # spoke network, ACR, Log Analytics, Application Insights
-    nonprod/cluster/      # ARO, workload identities for dev and uat
+    nonprod/cluster/      # AKS, workload identities for dev and uat
     nonprod/edge/         # one Front Door for dev and uat
     dev/core/             # Key Vault, audit, model backend
     dev/gateway/          # Entra platform API, APIM configuration
@@ -285,7 +285,7 @@ Kept from 2.1 unchanged: HashiCorp module file layout, lowercase underscore nami
 | Identity | Azure access | Graph access |
 |---|---|---|
 | plan (per zone) | Reader, state read | Application.Read.All |
-| apply `landing`, `core` and `cluster` | Contributor on platform resource groups; role assignment rights limited by condition to the roles in §4 and the ARO operator roles | none. The ARO resource provider's object ID is an input, not a lookup. |
+| apply `landing`, `core` and `cluster` | Contributor on platform resource groups; role assignment rights limited by condition to the roles in §4 plus Network Contributor and AcrPull (landing) and Managed Identity Operator (cluster groups only) | none. Private DNS Zone Contributor on the central AKS zone is granted by the network team, not by the pipeline. |
 | apply `gateway` | Custom role on the APIM instance for APIs, policy fragments, named values, backends, loggers; Reader on platform resource groups for lookups | Application.ReadWrite.OwnedBy |
 | apply `edge` | Contributor on the edge resource group | none |
 | apply `onboarding` | none | Application.ReadWrite.OwnedBy as an owner of the platform API, plus the assignment mechanism from G3 |
@@ -303,7 +303,7 @@ Plan checks are a small rule set over plan JSON: no delete or replace of a clust
 
 ### 9.1 `landing` (per zone; per region in production)
 
-- **Network.** Spoke VNet peered to the existing hub. Subnets for ARO control plane, ARO workers and private endpoints. The worker subnet is sized for the egress IP pool and for separate UAT worker nodes. Route table to the approved Fortinet next hop, applied only after the endpoints ARO requires are allowed. Three egress paths are verified separately: east-west to spoke VNets, internet for external servers and Varonis, and Azure Firewall with ExpressRoute to the data centre. Links to existing central private DNS zones; never a duplicate zone.
+- **Network.** Spoke VNet peered to the existing hub. Subnets for the AKS system pool, the AKS user pool and private endpoints. Pods use the overlay range, so node subnets hold node addresses only; the user subnet is sized for autoscaling, surge nodes, a separate UAT pool and the ingress controller's internal load balancer IP. Route table to the approved Fortinet next hop, applied only after the endpoints AKS requires are allowed. The AKS control-plane identity is created here, with Network Contributor on the spoke VNet (AKS links the central DNS zone to it) and the route table, so the network team can grant it Private DNS Zone Contributor on the central zone before the cluster is created. Three egress paths are verified separately: east-west to spoke VNets, internet for external servers and Varonis, and Azure Firewall with ExpressRoute to the data centre. Links to existing central private DNS zones; never a duplicate zone.
 - **ACR.** One Premium registry per zone, private endpoint, admin user disabled. The production registry is geo-replicated to West US rather than duplicated.
 - **Log Analytics and Application Insights.** Created, or referenced if the SOC provides a workspace.
 
@@ -321,8 +321,8 @@ Plan checks are a small rule set over plan JSON: no delete or replace of a clust
 
 ### 9.3 `cluster` (per zone; per region in production)
 
-- **ARO.** Private API server and private ingress. Managed-identity mode: currently seven operator identities, one service operator identity and one cluster identity, with their role assignments, created in the module. Workers spread across zones where the region has them. Pod and service CIDRs and the FIPS setting are fixed at creation. The pull secret will be present in state; state is confidential.
-- **Requirements handed to GitOps.** Machine sets and egress IP objects are cluster manifests and are not created by Terraform. Terraform provides the subnet space and quota for them. UAT gateway pods run on their own worker nodes so a load test is not distorted by DEV and does not disturb it. Each gateway namespace gets a pool of egress IPs.
+- **AKS.** Private API server resolved through the central `privatelink.<region>.azmk8s.io` zone. Entra sign-in with Azure RBAC; local accounts and run command disabled. Standard tier. Azure CNI Overlay with Cilium; outbound type `userDefinedRouting`. System pool for add-ons only and a user pool for platform workloads, both zonal, autoscaled with a minimum of three, Azure Linux, FIPS and host encryption. Kubelet identity with AcrPull on the zone registry. Patch upgrade channel and node image OS channel. Pod and service CIDRs, FIPS and the DNS zone are fixed at creation. No secret is passed to Terraform.
+- **Requirements handed to GitOps.** Namespaces, Cilium network policies, the internal ingress controller with a fixed IP in the user subnet, and a tainted UAT node pool are cluster manifests, not Terraform. UAT gateway pods run on their own nodes so a load test is not distorted by DEV and does not disturb it. If the firewall must tell DEV from UAT egress, the UAT pool moves to its own subnet (decided in G5).
 - **Workload identities.** Two per hosted environment (§4), each federated to one service account in that environment's namespace, with roles on that environment's `core` resources.
 
 ### 9.4 `gateway` (per environment)
@@ -388,20 +388,20 @@ Default to reference when ownership is unclear. Never import a shared parent to 
 | Gate | Question | If the answer is no |
 |---|---|---|
 | G1 | APIM. Which tier and network mode, per instance: this selects the row in §9.5. Does it support streaming passthrough and the LLM token policies for the chosen model API? Is the non-production tier representative enough for a load test? How is production laid out across East US and West US? Will the owner commit 1,500 requests per second of headroom? Shared instance with signed risk, or dedicated instance (§5)? | Headroom or isolation: a dedicated APIM instance for the platform in production. Token policies: a supported model schema, or route LLM through the gateway. Load test: run it against the production instance before go-live. |
-| G2 | Can Terraform create a managed-identity ARO cluster? Implementation found azurerm 5.15 supports `platform_workload_identity_profile` natively; only the OIDC issuer is read through AzAPI. Prove with a throwaway cluster. | No fallback inside this plan; D3 must be revisited |
+| G2 | Can the pipeline create the private AKS cluster with the central private DNS zone, UDR egress through the firewall, FIPS and host-encrypted zonal pools, and workload identity? azurerm 5.15 supports every setting natively; prove with a throwaway cluster. Prerequisites (host encryption feature, DNS forwarding, firewall FQDNs) are listed in `modules/aks_cluster`. | `System` private DNS zone linked to the hub, or API server VNet integration |
 | G3 | How does the onboarding identity create app role assignments on the platform API without a tenant-wide escalation path? In order of preference: an owner-scoped or delegated mechanism confirmed by the identity team; identity-team automation that consumes the manifest; an isolated identity holding `AppRoleAssignment.ReadWrite.All` with explicit risk acceptance. Needed by M2. | The identity team applies assignments by request from the manifest until automation is agreed. Assignment stays required. |
 | G4 | Does the evidence container accept Event Hubs Capture and the gateway's direct writes under a time-based retention policy with legal hold, through the storage firewall, using managed identities? Test unlocked in DEV. | Capture to a plain container and add an evidence writer that copies into the immutable container |
 | G5 | Network: CIDRs per region for the spoke and the operations VNet, hub IDs, Fortinet next hop, Azure Firewall and ExpressRoute path, DNS zone IDs, and a private path from each APIM instance to the cluster ingress and model endpoint. | `landing` cannot be applied |
 | G6 | Approval for a private agent pool per zone, created by `bootstrap` and separate from the clusters this plan creates, with a pool in each production region. Who runs the one-time bootstrap, and from where? Where does the Jenkins controller run, and does it survive the loss of East US? | An existing operations cluster that this plan does not create |
 | G7 | Claude integration, proven with a stub server at M0 (`spike/m0-signin`). Spike research: Anthropic and Microsoft guidance say Entra needs the full MCP server URL, path included, as an identifier URI; if confirmed, D14's one path per server needs one identifier URI per server (an Entra change per server) or a single aggregated MCP path, and the test matrix decides which. Entra's client ID metadata document (CIMD) preview may replace pre-registered clients. Anthropic publishes `160.79.104.0/21` as its egress range. Does Claude Code accept a token from the helper? Does the connector complete sign-in against Entra with a pre-registered client and per-server paths? Which identifier URI does that require? What are Anthropic's source ranges? Which mechanism carries first-party transcripts and usage through Purview into Event Hubs, and who owns it? | Connector: keep the public path closed until it works. Ingest: write directly to Event Hubs and let Purview consume from there. |
-| G8 | Secondary region. Is ARO available in West US, are the model quotas available, and is the lack of availability zones there acceptable? What are RTO and RPO? | Use West US 3 as secondary, or reduce the secondary to cold standby |
+| G8 | Secondary region. Is AKS with the chosen VM sizes available in West US, are the model quotas available, and is the lack of availability zones there acceptable? What are RTO and RPO? | Use West US 3 as secondary, or reduce the secondary to cold standby |
 | G9 | Varonis. What rate limit and response time does the vendor commit to, against 600 checks per second at peak and a 500 ms timeout? | Lower the peak with per-user rate limits, or agree with Risk which tools skip the result check |
 
 ## 13. Inputs still needed
 
-Tenant ID. Subscription IDs for nonprod and prod. APIM names, resource groups, tiers and subnets. Naming and tag standard. ARO version, worker size, FIPS requirement and the ARO resource provider object ID. Approved models, regions and quotas. RES group IDs, including the all-users group. Log Analytics workspace decision. Customer-managed key requirement. Evidence retention period and redaction rules. Varonis endpoint. Purview account. Public hostname and verified domain for the connector. Number of MCP servers in the managed client configuration. Measured payload sizes. LLM tokens per minute for enterprise apps. First-party transcript volume. Pilot apps and MCP servers with their credential type.
+Tenant ID. Subscription IDs for nonprod and prod. APIM names, resource groups, tiers and subnets. Naming and tag standard. AKS version (1.32 or later), node sizes, FIPS requirement, central AKS private DNS zone ID per region, cluster admin group IDs. Approved models, regions and quotas. RES group IDs, including the all-users group. Log Analytics workspace decision. Customer-managed key requirement. Evidence retention period and redaction rules. Varonis endpoint. Purview account. Public hostname and verified domain for the connector. Number of MCP servers in the managed client configuration. Measured payload sizes. LLM tokens per minute for enterprise apps. First-party transcript volume. Pilot apps and MCP servers with their credential type.
 
-**Cost estimate, due at M0.** First list-price estimate (`docs/cost-estimate.md`, Azure retail prices, 2026-11-29): about 13,450 USD a month in month 1, excluding Azure OpenAI and APIM. Main drivers: three ARO clusters (nonprod, production East US, production West US standby); four Event Hubs Premium namespaces; two Front Door Premium profiles; model capacity in two regions; evidence storage growing by the §5.1 figure for the full retention period; a dedicated APIM instance if G1 selects one.
+**Cost estimate, due at M0.** First list-price estimate (`docs/cost-estimate.md`, Azure retail prices, 2026-11-29): about 11,210 USD a month in month 1, excluding Azure OpenAI and APIM (13,450 with ARO, revision 3.4). Main drivers: three AKS clusters (nonprod, production East US, production West US standby); four Event Hubs Premium namespaces; two Front Door Premium profiles; model capacity in two regions; evidence storage growing by the §5.1 figure for the full retention period; a dedicated APIM instance if G1 selects one.
 
 ## 14. Alignment with the architecture diagram
 
@@ -429,13 +429,14 @@ Not on the diagram and added by this plan: the LLM path through APIM (D1), manif
 | LLM governance optional | LLM path is mandatory and served by APIM | The goal covers chatbots and agents, not only MCP |
 | Onboarding as a Terraform map plus a separate runtime catalogue, delivered last | One manifest feeding both | Onboarding is the product; two sources of truth drift |
 | About forty states, twenty-six modules, a second observability pass | Twenty states, ten modules, diagnostics with their resources | Fewer cross-state contracts and no hand-built dependency graph in Jenkins |
-| Six chained services on ARO | One `mcp-gateway` service | Each hop multiplied latency and failure probability |
+| Six chained services on the cluster | One `mcp-gateway` service | Each hop multiplied latency and failure probability |
 | Front Door, then Application Gateway, then APIM | Depends on the APIM tier | Classic tiers cannot combine a private endpoint with VNet injection |
 | Varonis timeout: both closed proposed | Read open, write closed, as drawn | Diagram is the agreed behaviour; Risk sign-off recorded as outstanding |
 | Three logical audit stores, two accounts | One account, two containers | Staging is added only if G4 fails |
-| Terraform on ARO agents | Private VM scale set agents | Bootstrap circularity and production credentials on a nonprod cluster |
+| Terraform on cluster-hosted agents | Private VM scale set agents | Bootstrap circularity and production credentials on a nonprod cluster |
 | Replan after merge, apply the reviewed plan | Post-merge plan is the one approved and applied | The two statements conflicted |
 | Eighteen open questions | Fifteen decisions, nine gates, one input list | Open questions blocked every root |
+| ARO (3.4) | AKS (3.5) | Native Terraform support, no pull secret or OpenShift licence, about 2,240 USD a month less at list price |
 | Three environments as peers | Two trust zones | Matches the APIM split and removes one cluster |
 | No load or service targets | §5.1 and §5.3 | Sizing and acceptance need numbers |
 
