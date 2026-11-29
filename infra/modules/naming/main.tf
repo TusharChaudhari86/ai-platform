@@ -46,6 +46,12 @@ locals {
     # Stage 8: one APIM per zone, in the shared group; name is global.
     apim           = "apim-${local.p}-${local.zone}-${local.rc}-${var.unique_suffix}"
     apim_public_ip = "pip-${local.p}-${local.zone}-${local.rc}-apim"
+
+    # Stage 9: AKS, per environment.
+    aks                  = "aks-${local.p}-${var.environment}-${local.rc}"
+    aks_node_rg          = "rg-${local.p}-${var.environment}-${local.rc}-aks-nodes"
+    aks_identity         = "id-${local.p}-${var.environment}-${local.rc}-aks"
+    aks_kubelet_identity = "id-${local.p}-${var.environment}-${local.rc}-aks-kubelet"
   }
 
   # Subnet keys used by every stage that looks a subnet up.

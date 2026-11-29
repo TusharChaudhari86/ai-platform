@@ -1,7 +1,7 @@
 # AI Platform | Terraform Plan
 
 **Revision:** 4.0 · DEV first, built in stages; supersedes 3.5 (kept on branch `feat/aks`)
-**Status:** Stages 1 to 7 applied in DEV; stage 8 ready to apply. Each later stage is written after the previous one is applied and checked.
+**Status:** Stages 1 to 8 applied in DEV; stage 9 ready to apply. Each later stage is written after the previous one is applied and checked.
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
 ## 1. Goal
@@ -69,7 +69,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 | 6 | `06-audit` | env | Event Hubs namespace and hubs; evidence storage account with `outbox` and `evidence` containers | Event Hubs Standard, 1 unit; storage LRS |
 | 7 | `07-models` | env | Azure OpenAI account and model deployments, local keys off | `gpt-5-mini`, GlobalStandard, 1,000 tokens per minute |
 | 8 | `08-apim` | shared | APIM instance with managed identity, in the APIM subnet | Developer, External mode |
-| 9 | `09-aks` | env | Private AKS cluster and node pools | Free tier, one system and one user node pool, 1 to 3 nodes |
+| 9 | `09-aks` | env | Private AKS cluster and node pools | Free tier, one system pool of 1 `Standard_B2als_v2` node (scales to 2), no user pool, no Container Insights |
 
 ### Phase C: configure (connect resources, one at a time)
 
@@ -123,7 +123,7 @@ Production later adds `env/prod/` and runs the same folders.
 | Stage 2 | Decided for DEV: `10.20.0.0/22`, no hub firewall (AKS egress uses its load balancer) |
 | Stage 7 | Decided for DEV: `gpt-5-mini` `2025-08-07`, GlobalStandard, capacity 1 (no quota for `gpt-5.4-nano`) |
 | Stage 8 | Decided for DEV: Developer in the VNet, External mode |
-| Stage 9 | Kubernetes version (1.32 or later), cluster admin group |
+| Stage 9 | Decided for DEV: Kubernetes 1.36; you get Cluster Admin directly instead of through a group |
 | Stage 11 | Whether user consent is blocked in the tenant; groups for platform users |
 
 ## 8. Open from revision 3.5

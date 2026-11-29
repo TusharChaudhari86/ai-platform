@@ -90,6 +90,20 @@ run "apim_is_per_zone" {
   }
 }
 
+run "aks_names_are_per_environment" {
+  command = plan
+
+  assert {
+    condition = (
+      output.names.aks == "aks-aiplat-dev-eus" &&
+      output.names.aks_node_rg == "rg-aiplat-dev-eus-aks-nodes" &&
+      output.names.aks_identity == "id-aiplat-dev-eus-aks" &&
+      output.names.aks_kubelet_identity == "id-aiplat-dev-eus-aks-kubelet"
+    )
+    error_message = "AKS names are wrong."
+  }
+}
+
 run "rejects_a_key_vault_name_over_24_characters" {
   command = plan
 
