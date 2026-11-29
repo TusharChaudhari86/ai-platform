@@ -18,6 +18,20 @@ run "dev_gets_its_own_group_and_the_nonprod_shared_group" {
   }
 }
 
+run "network_names_follow_the_environment" {
+  command = plan
+
+  assert {
+    condition = (
+      output.names.vnet == "vnet-aiplat-dev-eus" &&
+      output.names.route_table == "rt-aiplat-dev-eus" &&
+      output.names.subnets == { aks_system = "snet-aks-system", aks_user = "snet-aks-user", private_endpoints = "snet-private-endpoints" } &&
+      output.names.nsgs["aks_user"] == "nsg-aiplat-dev-eus-aks-user"
+    )
+    error_message = "Network names are wrong."
+  }
+}
+
 run "uat_shares_the_nonprod_group_and_prod_does_not" {
   command = plan
 

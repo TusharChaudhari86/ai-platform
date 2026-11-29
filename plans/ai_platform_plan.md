@@ -1,7 +1,7 @@
 # AI Platform | Terraform Plan
 
 **Revision:** 4.0 · DEV first, built in stages; supersedes 3.5 (kept on branch `feat/aks`)
-**Status:** Stage 1 ready to apply. Each later stage is written after the previous one is applied and checked.
+**Status:** Stage 1 applied in DEV; stage 2 ready to apply. Each later stage is written after the previous one is applied and checked.
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
 ## 1. Goal
@@ -120,7 +120,7 @@ Production later adds `env/prod/` and runs the same folders.
 | Needed by | Input |
 |---|---|
 | Stage 1 | Subscription ID, tenant ID, a 2–6 character organisation code for globally unique names, your public IP, cost centre |
-| Stage 2 | VNet address range; whether a hub VNet and firewall exist for DEV (if not, AKS egress uses its load balancer) |
+| Stage 2 | Decided for DEV: `10.20.0.0/22`, no hub firewall (AKS egress uses its load balancer) |
 | Stage 7 | Approved model and version, and quota in East US |
 | Stage 8 | APIM tier (Developer has no SLA but is cheapest; v2 tiers are needed for some LLM token policies) |
 | Stage 9 | Kubernetes version (1.32 or later), cluster admin group |

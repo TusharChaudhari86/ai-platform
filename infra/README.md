@@ -10,8 +10,9 @@ env/dev/                 DEV values: common.tfvars, backend.hcl, per-stage tfvar
 
 | Stage | Status |
 |---|---|
-| [01-foundation](stages/01-foundation): resource groups and state storage | Ready to apply |
-| 02-network to 16-onboarding | Written after the previous stage is applied (plan §4) |
+| [01-foundation](stages/01-foundation): resource groups and state storage | Applied in DEV, state in Azure |
+| [02-network](stages/02-network): VNet, subnets, NSGs | Ready to apply |
+| 03-observability to 16-onboarding | Written after the previous stage is applied (plan §4) |
 
 Every stage after the first is applied the same way:
 

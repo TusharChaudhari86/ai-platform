@@ -1,0 +1,132 @@
+# Mocked provider: no Azure login, nothing created.
+mock_provider "azurerm" {}
+
+variables {
+  subscription_id    = "00000000-0000-0000-0000-000000000001"
+  tenant_id          = "00000000-0000-0000-0000-000000000002"
+  environment        = "dev"
+  location           = "eastus"
+  unique_suffix      = "acme"
+  tags               = { owner = "ai-platform", data-class = "internal", cost-centre = "cc-1" }
+  vnet_address_space = "10.20.0.0/22"
+}
+
+run "vnet_lives_in_the_env_group" {
+  command = plan
+
+  assert {
+    condition = (
+      azurerm_virtual_network.this.name == "vnet-aiplat-dev-eus" &&
+      azurerm_virtual_network.this.resource_group_name == "rg-aiplat-dev-eus" &&
+      azurerm_virtual_network.this.tags["env"] == "dev"
+    )
+    error_message = "The VNet belongs to DEV's own group (plan D16)."
+  }
+}
+
+run "range_splits_into_three_subnets_and_one_spare" {
+  command = plan
+
+  assert {
+    condition = (
+      azurerm_subnet.this["aks_system"].address_prefixes[0] == "10.20.0.0/24" &&
+      azurerm_subnet.this["aks_user"].address_prefixes[0] == "10.20.1.0/24" &&
+      azurerm_subnet.this["private_endpoints"].address_prefixes[0] == "10.20.2.0/24" &&
+      length(azurerm_subnet.this) == 3
+    )
+    error_message = "Subnets are the first three quarters of the range."
+  }
+}
+
+run "every_subnet_has_an_nsg_and_no_default_outbound" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_subnet_network_security_group_association.this) == 3 && length(azurerm_network_security_group.this) == 3
+    error_message = "Each subnet gets its own NSG."
+  }
+
+  assert {
+    condition     = alltrue([for s in azurerm_subnet.this : s.default_outbound_access_enabled == false])
+    error_message = "No subnet has implicit internet egress."
+  }
+
+  assert {
+    condition = (
+      azurerm_subnet.this["private_endpoints"].private_endpoint_network_policies == "Enabled" &&
+      azurerm_subnet.this["aks_user"].private_endpoint_network_policies == "Disabled"
+    )
+    error_message = "NSG rules apply to private endpoints in their subnet."
+  }
+}
+
+run "without_a_firewall_aks_uses_its_load_balancer" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_route_table.egress) == 0 && length(azurerm_subnet_route_table_association.egress) == 0
+    error_message = "No route table when there is no firewall."
+  }
+
+  assert {
+    condition     = output.aks_outbound_type == "loadBalancer"
+    error_message = "Stage 9 uses loadBalancer egress."
+  }
+}
+
+run "with_a_firewall_aks_subnets_route_to_it" {
+  command = plan
+
+  variables {
+    firewall_private_ip = "10.0.0.4"
+  }
+
+  assert {
+    condition = (
+      azurerm_route_table.egress[0].name == "rt-aiplat-dev-eus" &&
+      azurerm_route_table.egress[0].bgp_route_propagation_enabled == false &&
+      one(azurerm_route_table.egress[0].route).next_hop_in_ip_address == "10.0.0.4"
+    )
+    error_message = "Default route goes to the firewall."
+  }
+
+  assert {
+    condition     = toset(keys(azurerm_subnet_route_table_association.egress)) == toset(["aks_system", "aks_user"])
+    error_message = "Only AKS subnets use the firewall route; private endpoints do not."
+  }
+
+  assert {
+    condition     = output.aks_outbound_type == "userDefinedRouting"
+    error_message = "Stage 9 uses userDefinedRouting egress."
+  }
+}
+
+run "rejects_a_public_range" {
+  command = plan
+
+  variables {
+    vnet_address_space = "20.0.0.0/22"
+  }
+
+  expect_failures = [var.vnet_address_space]
+}
+
+run "rejects_a_range_smaller_than_slash_22" {
+  command = plan
+
+  variables {
+    vnet_address_space = "10.20.0.0/24"
+  }
+
+  expect_failures = [var.vnet_address_space]
+}
+
+run "rejects_a_bad_firewall_ip" {
+  command = plan
+
+  variables {
+    firewall_private_ip = "fw.example"
+  }
+
+  expect_failures = [var.firewall_private_ip]
+}

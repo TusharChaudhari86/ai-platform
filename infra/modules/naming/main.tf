@@ -13,5 +13,18 @@ locals {
     # Terraform state, one account per zone, in the shared group.
     state_storage   = "st${local.p}${local.zone}tf${var.unique_suffix}"
     state_container = "tfstate"
+
+    # Stage 2: network, in the environment group.
+    vnet        = "vnet-${local.p}-${var.environment}-${local.rc}"
+    route_table = "rt-${local.p}-${var.environment}-${local.rc}"
+    subnets     = { for key, short in local.subnet_short : key => "snet-${short}" }
+    nsgs        = { for key, short in local.subnet_short : key => "nsg-${local.p}-${var.environment}-${local.rc}-${short}" }
+  }
+
+  # Subnet keys used by every stage that looks a subnet up.
+  subnet_short = {
+    aks_system        = "aks-system"
+    aks_user          = "aks-user"
+    private_endpoints = "private-endpoints"
   }
 }
