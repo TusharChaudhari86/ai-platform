@@ -1,0 +1,9 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+tfplan.json
+crash.log
+# Each stage folder enables its backend by copying backend.tf.example once.
+# Modules do not commit lock files; stages do.
+modules/**/.terraform.lock.hcl

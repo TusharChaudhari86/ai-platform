@@ -1,0 +1,76 @@
+variables {
+  environment   = "dev"
+  location      = "eastus"
+  unique_suffix = "acme"
+}
+
+run "dev_gets_its_own_group_and_the_nonprod_shared_group" {
+  command = plan
+
+  assert {
+    condition     = output.names.rg_env == "rg-aiplat-dev-eus" && output.names.rg_shared == "rg-aiplat-nonprod-shared-eus"
+    error_message = "DEV group or shared group name is wrong."
+  }
+
+  assert {
+    condition     = output.names.state_storage == "staiplatnonprodtfacme" && output.zone == "nonprod"
+    error_message = "State storage belongs to the nonprod zone."
+  }
+}
+
+run "uat_shares_the_nonprod_group_and_prod_does_not" {
+  command = plan
+
+  variables {
+    environment = "uat"
+  }
+
+  assert {
+    condition     = output.names.rg_env == "rg-aiplat-uat-eus" && output.names.rg_shared == "rg-aiplat-nonprod-shared-eus"
+    error_message = "UAT has its own group and shares the nonprod shared group with DEV."
+  }
+}
+
+run "prod_has_its_own_shared_group" {
+  command = plan
+
+  variables {
+    environment = "prod"
+  }
+
+  assert {
+    condition     = output.names.rg_shared == "rg-aiplat-prod-shared-eus" && output.names.state_storage == "staiplatprodtfacme"
+    error_message = "Production never shares resources with nonprod (plan D5)."
+  }
+}
+
+run "rejects_unknown_environment" {
+  command = plan
+
+  variables {
+    environment = "staging"
+  }
+
+  expect_failures = [var.environment]
+}
+
+run "rejects_unknown_region" {
+  command = plan
+
+  variables {
+    location = "northeurope"
+  }
+
+  expect_failures = [var.location]
+}
+
+run "rejects_names_over_24_characters" {
+  command = plan
+
+  variables {
+    prefix        = "aiplatform"
+    unique_suffix = "acme01"
+  }
+
+  expect_failures = [output.names]
+}
