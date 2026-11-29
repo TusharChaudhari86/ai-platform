@@ -9,11 +9,21 @@ locals {
   names = module.names.names
   tags  = merge(var.tags, { env = var.environment })
 
-  # Four equal subnets; index 3 is kept free (for example for APIM later).
+  # Four equal subnets of the VNet range.
   subnet_index = {
     aks_system        = 0
     aks_user          = 1
     private_endpoints = 2
+    apim              = 3
+  }
+
+  # Inbound rules APIM needs when placed in a VNet in External mode. Outbound
+  # needs (Storage, SQL, Key Vault, Azure Monitor) are covered by the default
+  # AllowInternetOutBound rule.
+  apim_inbound_rules = {
+    client-https  = { priority = 100, port = "443", source = "Internet" }
+    management    = { priority = 110, port = "3443", source = "ApiManagement" }
+    load-balancer = { priority = 120, port = "6390", source = "AzureLoadBalancer" }
   }
 
   aks_subnets  = toset(["aks_system", "aks_user"])
@@ -57,6 +67,22 @@ resource "azurerm_network_security_group" "this" {
   resource_group_name = data.azurerm_resource_group.env.name
   location            = var.location
   tags                = local.tags
+}
+
+resource "azurerm_network_security_rule" "apim_inbound" {
+  for_each = local.apim_inbound_rules
+
+  name                        = "allow-${each.key}"
+  resource_group_name         = data.azurerm_resource_group.env.name
+  network_security_group_name = azurerm_network_security_group.this["apim"].name
+  priority                    = each.value.priority
+  direction                   = "Inbound"
+  access                      = "Allow"
+  protocol                    = "Tcp"
+  source_port_range           = "*"
+  destination_port_range      = each.value.port
+  source_address_prefix       = each.value.source
+  destination_address_prefix  = "VirtualNetwork"
 }
 
 resource "azurerm_subnet_network_security_group_association" "this" {

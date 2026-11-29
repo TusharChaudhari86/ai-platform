@@ -25,7 +25,7 @@ run "network_names_follow_the_environment" {
     condition = (
       output.names.vnet == "vnet-aiplat-dev-eus" &&
       output.names.route_table == "rt-aiplat-dev-eus" &&
-      output.names.subnets == { aks_system = "snet-aks-system", aks_user = "snet-aks-user", private_endpoints = "snet-private-endpoints" } &&
+      output.names.subnets == { aks_system = "snet-aks-system", aks_user = "snet-aks-user", private_endpoints = "snet-private-endpoints", apim = "snet-apim" } &&
       output.names.nsgs["aks_user"] == "nsg-aiplat-dev-eus-aks-user"
     )
     error_message = "Network names are wrong."
@@ -78,6 +78,15 @@ run "openai_is_per_environment" {
   assert {
     condition     = output.names.openai == "oai-aiplat-dev-eus-acme"
     error_message = "One Azure OpenAI account per environment."
+  }
+}
+
+run "apim_is_per_zone" {
+  command = plan
+
+  assert {
+    condition     = output.names.apim == "apim-aiplat-nonprod-eus-acme" && output.names.apim_public_ip == "pip-aiplat-nonprod-eus-apim"
+    error_message = "One APIM per zone, shared by DEV and UAT."
   }
 }
 

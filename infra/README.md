@@ -13,13 +13,13 @@ Every stage folder has a README. Planned stages describe the intended design; th
 | Stage | Status |
 |---|---|
 | [01-foundation](stages/01-foundation): resource groups and state storage | Applied in DEV, state in Azure |
-| [02-network](stages/02-network): VNet, subnets, NSGs | Applied in DEV |
+| [02-network](stages/02-network): VNet, subnets, NSGs | Applied in DEV; APIM subnet added, re-apply |
 | [03-observability](stages/03-observability): Log Analytics, App Insights | Applied in DEV |
 | [04-registry](stages/04-registry): container registry | Applied in DEV |
 | [05-key-vault](stages/05-key-vault): Key Vault | Applied in DEV |
-| [06-audit](stages/06-audit): Event Hubs, evidence storage | Ready to apply |
-| [07-models](stages/07-models): Azure OpenAI | Ready to apply |
-| [08-apim](stages/08-apim): API Management | Planned: README only |
+| [06-audit](stages/06-audit): Event Hubs, evidence storage | Applied in DEV |
+| [07-models](stages/07-models): Azure OpenAI | Applied in DEV |
+| [08-apim](stages/08-apim): API Management | Ready to apply (re-apply 02-network first) |
 | [09-aks](stages/09-aks): AKS cluster | Planned: README only |
 | [10-private-access](stages/10-private-access): private endpoints and DNS | Planned: README only |
 | [11-entra](stages/11-entra): platform API registration | Planned: README only |
@@ -28,6 +28,12 @@ Every stage folder has a README. Planned stages describe the intended design; th
 | [14-apim-mcp](stages/14-apim-mcp): APIM MCP API | Planned: README only |
 | [15-monitoring](stages/15-monitoring): diagnostics and alerts | Planned: README only |
 | [16-onboarding](stages/16-onboarding): first app | Planned: README only |
+
+Run `init` **inside** the stage folder, with that stage's own key. Running a later stage's `init` from the wrong folder points the folder at another stage's state, and the next apply there would delete that stage's resources. Check before planning:
+
+```bash
+jq -r .backend.config.key .terraform/terraform.tfstate     # must be dev/<this folder>.tfstate
+```
 
 Every stage after the first is applied the same way:
 

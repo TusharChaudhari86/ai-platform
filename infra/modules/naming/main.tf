@@ -42,6 +42,10 @@ locals {
 
     # Stage 7: per environment; also the globally unique custom subdomain.
     openai = "oai-${local.p}-${var.environment}-${local.rc}-${var.unique_suffix}"
+
+    # Stage 8: one APIM per zone, in the shared group; name is global.
+    apim           = "apim-${local.p}-${local.zone}-${local.rc}-${var.unique_suffix}"
+    apim_public_ip = "pip-${local.p}-${local.zone}-${local.rc}-apim"
   }
 
   # Subnet keys used by every stage that looks a subnet up.
@@ -49,5 +53,6 @@ locals {
     aks_system        = "aks-system"
     aks_user          = "aks-user"
     private_endpoints = "private-endpoints"
+    apim              = "apim"
   }
 }

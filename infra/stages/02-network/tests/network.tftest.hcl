@@ -24,7 +24,7 @@ run "vnet_lives_in_the_env_group" {
   }
 }
 
-run "range_splits_into_three_subnets_and_one_spare" {
+run "range_splits_into_four_subnets" {
   command = plan
 
   assert {
@@ -32,9 +32,10 @@ run "range_splits_into_three_subnets_and_one_spare" {
       azurerm_subnet.this["aks_system"].address_prefixes[0] == "10.20.0.0/24" &&
       azurerm_subnet.this["aks_user"].address_prefixes[0] == "10.20.1.0/24" &&
       azurerm_subnet.this["private_endpoints"].address_prefixes[0] == "10.20.2.0/24" &&
-      length(azurerm_subnet.this) == 3
+      azurerm_subnet.this["apim"].address_prefixes[0] == "10.20.3.0/24" &&
+      length(azurerm_subnet.this) == 4
     )
-    error_message = "Subnets are the first three quarters of the range."
+    error_message = "The range splits into four equal subnets."
   }
 }
 
@@ -42,7 +43,7 @@ run "every_subnet_has_an_nsg_and_no_default_outbound" {
   command = plan
 
   assert {
-    condition     = length(azurerm_subnet_network_security_group_association.this) == 3 && length(azurerm_network_security_group.this) == 3
+    condition     = length(azurerm_subnet_network_security_group_association.this) == 4 && length(azurerm_network_security_group.this) == 4
     error_message = "Each subnet gets its own NSG."
   }
 
@@ -57,6 +58,26 @@ run "every_subnet_has_an_nsg_and_no_default_outbound" {
       azurerm_subnet.this["aks_user"].private_endpoint_network_policies == "Disabled"
     )
     error_message = "NSG rules apply to private endpoints in their subnet."
+  }
+}
+
+run "apim_subnet_admits_only_what_apim_needs" {
+  command = plan
+
+  assert {
+    condition = (
+      azurerm_network_security_rule.apim_inbound["management"].destination_port_range == "3443" &&
+      azurerm_network_security_rule.apim_inbound["management"].source_address_prefix == "ApiManagement" &&
+      azurerm_network_security_rule.apim_inbound["load-balancer"].destination_port_range == "6390" &&
+      azurerm_network_security_rule.apim_inbound["client-https"].destination_port_range == "443" &&
+      length(azurerm_network_security_rule.apim_inbound) == 3
+    )
+    error_message = "APIM subnet admits client HTTPS, APIM management and the load balancer probe only."
+  }
+
+  assert {
+    condition     = alltrue([for r in azurerm_network_security_rule.apim_inbound : r.network_security_group_name == "nsg-aiplat-dev-eus-apim"])
+    error_message = "Rules belong to the APIM subnet's NSG only."
   }
 }
 

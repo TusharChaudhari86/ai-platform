@@ -1,6 +1,6 @@
 # Stage 2: network
 
-Creates DEV's VNet and subnets in the environment group. Nothing is attached to them yet: AKS arrives in stage 9, private endpoints in stage 10.
+Creates DEV's VNet and subnets in the environment group. Nothing is attached to them yet: APIM arrives in stage 8, AKS in stage 9, private endpoints in stage 10.
 
 | Resource | Name in DEV | Range | Notes |
 |---|---|---|---|
@@ -8,7 +8,7 @@ Creates DEV's VNet and subnets in the environment group. Nothing is attached to 
 | Subnet | `snet-aks-system` | `10.20.0.0/24` | AKS system pool nodes. Pods use CNI Overlay, so they take no VNet addresses |
 | Subnet | `snet-aks-user` | `10.20.1.0/24` | AKS user pool nodes |
 | Subnet | `snet-private-endpoints` | `10.20.2.0/24` | Private endpoints; NSG rules apply to them |
-| (spare) | — | `10.20.3.0/24` | Left free, for example for APIM later |
+| Subnet | `snet-apim` | `10.20.3.0/24` | APIM (stage 8). Its NSG admits client HTTPS 443, APIM management 3443 and the load balancer probe 6390 |
 | NSG | `nsg-aiplat-dev-eus-<subnet>` | — | One per subnet, Azure default rules only |
 | Route table | `rt-aiplat-dev-eus` | — | Only when `firewall_private_ip` is set: sends AKS egress to the hub firewall |
 
@@ -29,7 +29,7 @@ Values are in `../../env/dev/02-network.tfvars`. Change `vnet_address_space` now
 
 ```bash
 terraform init -backend=false
-terraform test            # 8 passed, mocked provider
+terraform test            # 9 passed, mocked provider
 ```
 
 ## Plan and inspect
@@ -45,7 +45,7 @@ terraform show -json tfplan | jq -r '.resource_changes[] | "\(.change.actions|jo
 terraform show -json tfplan | jq '.resource_changes[] | select(.type=="azurerm_subnet") | .change.after | {name, address_prefixes, default_outbound_access_enabled, private_endpoint_network_policies}'
 ```
 
-Expect 10 to create: the VNet, three subnets, three NSGs, three NSG associations. With a firewall IP set, also a route table and two associations.
+Expect 16 to create on a new environment: the VNet, four subnets, four NSGs, four NSG associations, three APIM NSG rules. With a firewall IP set, also a route table and two associations.
 
 ## Apply
 
