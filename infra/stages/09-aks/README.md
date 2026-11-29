@@ -50,7 +50,8 @@ az feature register --namespace Microsoft.Compute --name EncryptionAtHost
 az provider show -n Microsoft.ContainerService --query registrationState -o tsv
 az provider show -n Microsoft.Compute --query registrationState -o tsv
 az feature show --namespace Microsoft.Compute --name EncryptionAtHost --query properties.state -o tsv
-az provider register --namespace Microsoft.Compute     # once more, to pick up the feature
+# once more, to pick up the feature
+az provider register --namespace Microsoft.Compute
 
 # vCPU quota for the node size (needs at least 4 free: 2 for the node, 2 for upgrade surge)
 az vm list-usage -l eastus --query "[?name.value=='standardBasv2Family' || name.value=='cores'].{name:name.localizedValue, used:currentValue, limit:limit}" -o table
@@ -62,14 +63,16 @@ Values are in `../../env/dev/09-aks.tfvars`.
 
 ```bash
 terraform init -backend=false
-terraform test            # 9 passed, mocked provider
+# 9 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect
 
 ```bash
 terraform init -reconfigure -backend-config=../../env/dev/backend.hcl -backend-config="key=dev/09-aks.tfstate"
-jq -r .backend.config.key .terraform/terraform.tfstate     # must be dev/09-aks.tfstate
+# must be dev/09-aks.tfstate
+jq -r .backend.config.key .terraform/terraform.tfstate
 terraform plan -var-file=../../env/dev/common.tfvars -var-file=../../env/dev/09-aks.tfvars -out=tfplan
 ```
 
@@ -84,7 +87,8 @@ Expect 7 to create: two identities, four role assignments, the cluster.
 ## Apply
 
 ```bash
-terraform apply tfplan     # about 10 minutes
+# about 10 minutes
+terraform apply tfplan
 terraform output
 ```
 

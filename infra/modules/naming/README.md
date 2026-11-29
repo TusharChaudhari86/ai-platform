@@ -13,5 +13,6 @@ DEV and UAT share the zone's shared group `rg-aiplat-nonprod-shared-eus`; produc
 Names are added here as each stage needs them.
 
 ```bash
-terraform init && terraform test   # 6 passed
+# 6 passed
+terraform init && terraform test
 ```

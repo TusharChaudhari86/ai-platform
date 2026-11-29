@@ -14,15 +14,18 @@ Both refuse key-based access. Public ingestion and query are off in the code; DE
 ```bash
 az provider register --namespace Microsoft.OperationalInsights
 az provider register --namespace Microsoft.Insights
-az provider show -n Microsoft.OperationalInsights --query registrationState -o tsv   # wait for: Registered
-az provider show -n Microsoft.Insights --query registrationState -o tsv              # wait for: Registered
+# wait for: Registered
+az provider show -n Microsoft.OperationalInsights --query registrationState -o tsv
+# wait for: Registered
+az provider show -n Microsoft.Insights --query registrationState -o tsv
 ```
 
 ## Test without Azure
 
 ```bash
 terraform init -backend=false
-terraform test            # 7 passed, mocked provider
+# 7 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect

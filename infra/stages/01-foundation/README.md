@@ -17,8 +17,10 @@ This stage starts with **local** state, because the account that will hold state
 ```bash
 az login --tenant <tenant-guid>
 az account set --subscription <nonprod-subscription-guid>
-az provider register --namespace Microsoft.Storage      # once per subscription
-curl -s https://ifconfig.me                             # your public IP
+# once per subscription
+az provider register --namespace Microsoft.Storage
+# your public IP
+curl -s https://ifconfig.me
 ```
 
 Fill the `<placeholders>` in `../../env/dev/common.tfvars` and `../../env/dev/01-foundation.tfvars`.
@@ -27,7 +29,8 @@ Fill the `<placeholders>` in `../../env/dev/common.tfvars` and `../../env/dev/01
 
 ```bash
 terraform init -backend=false
-terraform test            # 7 passed, mocked provider
+# 7 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect
@@ -40,7 +43,8 @@ terraform plan -var-file=../../env/dev/common.tfvars -var-file=../../env/dev/01-
 Read the saved plan before applying it:
 
 ```bash
-terraform show tfplan                                            # full plan
+# full plan
+terraform show tfplan
 terraform show -json tfplan | jq -r '.resource_changes[] | "\(.change.actions|join(",")) \(.address)"'
 terraform show -json tfplan | jq '.resource_changes[] | select(.address=="azurerm_storage_account.state") | .change.after | {shared_access_key_enabled, public_network_access, min_tls_version, infrastructure_encryption_enabled, network_rules, blob_properties}'
 ```
@@ -86,7 +90,8 @@ The last command can return `AuthorizationPermissionMismatch` for a minute or tw
 2. Enable the backend and migrate. In this repo `backend.tf` is already committed, so for a new environment only the `init` is needed:
 
 ```bash
-cp backend.tf.example backend.tf     # first time only
+# first time only
+cp backend.tf.example backend.tf
 terraform init -migrate-state \
   -backend-config=../../env/dev/backend.hcl \
   -backend-config="key=dev/01-foundation.tfstate"
@@ -95,9 +100,11 @@ terraform init -migrate-state \
 Answer `yes`. Then confirm and clean up:
 
 ```bash
-az storage blob list --account-name "$SA" -c tfstate --auth-mode login --query "[].name" -o tsv   # dev/01-foundation.tfstate
+# dev/01-foundation.tfstate
+az storage blob list --account-name "$SA" -c tfstate --auth-mode login --query "[].name" -o tsv
 rm -f terraform.tfstate terraform.tfstate.backup tfplan
-terraform plan -var-file=../../env/dev/common.tfvars -var-file=../../env/dev/01-foundation.tfvars  # must say: No changes
+# must say: No changes
+terraform plan -var-file=../../env/dev/common.tfvars -var-file=../../env/dev/01-foundation.tfvars
 ```
 
 ## If something goes wrong

@@ -25,7 +25,8 @@ Event Hubs Standard with 1 throughput unit is about USD 22 a month whether used 
 
 ```bash
 az provider register --namespace Microsoft.EventHub
-az provider show -n Microsoft.EventHub --query registrationState -o tsv   # wait for: Registered
+# wait for: Registered
+az provider show -n Microsoft.EventHub --query registrationState -o tsv
 ```
 
 Values are in `../../env/dev/06-audit.tfvars`.
@@ -34,7 +35,8 @@ Values are in `../../env/dev/06-audit.tfvars`.
 
 ```bash
 terraform init -backend=false
-terraform test            # 7 passed, mocked provider
+# 7 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect

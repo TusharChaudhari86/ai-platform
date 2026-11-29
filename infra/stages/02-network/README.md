@@ -19,8 +19,10 @@ Not here: peering to a hub, DNS servers, flow logs (stage 15).
 ## Before you start
 
 ```bash
-az provider register --namespace Microsoft.Network            # once per subscription
-az provider show -n Microsoft.Network --query registrationState -o tsv   # wait for: Registered
+# once per subscription
+az provider register --namespace Microsoft.Network
+# wait for: Registered
+az provider show -n Microsoft.Network --query registrationState -o tsv
 ```
 
 Values are in `../../env/dev/02-network.tfvars`. Change `vnet_address_space` now if `10.20.0.0/22` could overlap a hub, on-premises or VPN range later; changing it after AKS exists means rebuilding the cluster.
@@ -29,7 +31,8 @@ Values are in `../../env/dev/02-network.tfvars`. Change `vnet_address_space` now
 
 ```bash
 terraform init -backend=false
-terraform test            # 9 passed, mocked provider
+# 9 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect

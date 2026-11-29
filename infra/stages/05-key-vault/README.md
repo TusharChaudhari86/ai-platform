@@ -18,7 +18,8 @@ Creates DEV's Key Vault. It will hold the credentials `mcp-gateway` uses to call
 
 ```bash
 az provider register --namespace Microsoft.KeyVault
-az provider show -n Microsoft.KeyVault --query registrationState -o tsv   # wait for: Registered
+# wait for: Registered
+az provider show -n Microsoft.KeyVault --query registrationState -o tsv
 ```
 
 Values are in `../../env/dev/05-key-vault.tfvars`. Your IP is there and in `01-foundation.tfvars`; update both when it changes.
@@ -27,7 +28,8 @@ Values are in `../../env/dev/05-key-vault.tfvars`. Your IP is there and in `01-f
 
 ```bash
 terraform init -backend=false
-terraform test            # 7 passed, mocked provider
+# 7 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect

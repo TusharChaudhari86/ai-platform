@@ -23,7 +23,8 @@ Pay per token; nothing is billed while idle. `gpt-5-mini` is the cheapest chat m
 
 ```bash
 az provider register --namespace Microsoft.CognitiveServices
-az provider show -n Microsoft.CognitiveServices --query registrationState -o tsv   # wait for: Registered
+# wait for: Registered
+az provider show -n Microsoft.CognitiveServices --query registrationState -o tsv
 
 # Quota for the model in East US (needs at least 1 free)
 az cognitiveservices usage list -l eastus --query "[?name.value=='OpenAI.GlobalStandard.gpt-5-mini'].{name:name.value, used:currentValue, limit:limit}" -o table
@@ -38,7 +39,8 @@ Values are in `../../env/dev/07-models.tfvars`. Your IP is there and in `01-foun
 
 ```bash
 terraform init -backend=false
-terraform test            # 7 passed, mocked provider
+# 7 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect

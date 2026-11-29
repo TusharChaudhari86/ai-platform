@@ -18,7 +18,8 @@ Creates the zone's container registry for `mcp-gateway` and other platform image
 
 ```bash
 az provider register --namespace Microsoft.ContainerRegistry
-az provider show -n Microsoft.ContainerRegistry --query registrationState -o tsv   # wait for: Registered
+# wait for: Registered
+az provider show -n Microsoft.ContainerRegistry --query registrationState -o tsv
 ```
 
 Values are in `../../env/dev/04-registry.tfvars`. Standard costs about USD 20 a month, Premium about USD 50.
@@ -27,7 +28,8 @@ Values are in `../../env/dev/04-registry.tfvars`. Standard costs about USD 20 a 
 
 ```bash
 terraform init -backend=false
-terraform test            # 9 passed, mocked provider
+# 9 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect

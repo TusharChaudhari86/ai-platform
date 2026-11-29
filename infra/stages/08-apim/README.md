@@ -30,7 +30,8 @@ Stage 2 must be re-applied first: it now creates `snet-apim` and its NSG rules.
 cd ../02-network && terraform apply tfplan && cd ../08-apim
 
 az provider register --namespace Microsoft.ApiManagement
-az provider show -n Microsoft.ApiManagement --query registrationState -o tsv   # wait for: Registered
+# wait for: Registered
+az provider show -n Microsoft.ApiManagement --query registrationState -o tsv
 ```
 
 Values are in `../../env/dev/08-apim.tfvars`. `publisher_email` receives APIM system notices; in DEV it is your Azure sign-in address.
@@ -39,7 +40,8 @@ Values are in `../../env/dev/08-apim.tfvars`. `publisher_email` receives APIM sy
 
 ```bash
 terraform init -backend=false
-terraform test            # 6 passed, mocked provider
+# 6 passed, mocked provider
+terraform test
 ```
 
 ## Plan and inspect
@@ -60,7 +62,8 @@ Expect 2 to create: the public IP and APIM.
 ## Apply
 
 ```bash
-terraform apply tfplan     # 30 to 60 minutes; let it finish
+# 30 to 60 minutes; let it finish
+terraform apply tfplan
 terraform output
 ```
 

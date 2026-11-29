@@ -32,7 +32,8 @@ Every stage folder has a README. Planned stages describe the intended design; th
 Run `init` **inside** the stage folder, with that stage's own key. Running a later stage's `init` from the wrong folder points the folder at another stage's state, and the next apply there would delete that stage's resources. Check before planning:
 
 ```bash
-jq -r .backend.config.key .terraform/terraform.tfstate     # must be dev/<this folder>.tfstate
+# must be dev/<this folder>.tfstate
+jq -r .backend.config.key .terraform/terraform.tfstate
 ```
 
 Every stage after the first is applied the same way:
