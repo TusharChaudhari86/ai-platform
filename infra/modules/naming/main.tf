@@ -26,6 +26,9 @@ locals {
 
     # Stage 4: one registry per zone; letters and digits only, globally unique.
     registry = "acr${local.p}${local.zone}${var.unique_suffix}"
+
+    # Stage 5: per environment; 3 to 24 characters, globally unique.
+    key_vault = "kv-${local.p}-${var.environment}-${local.rc}-${var.unique_suffix}"
   }
 
   # Subnet keys used by every stage that looks a subnet up.

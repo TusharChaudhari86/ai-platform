@@ -17,4 +17,9 @@ output "names" {
     condition     = length(local.names.state_storage) <= 24
     error_message = "State storage name ${local.names.state_storage} is over 24 characters; shorten prefix or unique_suffix."
   }
+
+  precondition {
+    condition     = length(local.names.key_vault) <= 24
+    error_message = "Key Vault name ${local.names.key_vault} is over 24 characters; shorten prefix or unique_suffix."
+  }
 }

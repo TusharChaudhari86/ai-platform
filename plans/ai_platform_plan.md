@@ -1,7 +1,7 @@
 # AI Platform | Terraform Plan
 
 **Revision:** 4.0 · DEV first, built in stages; supersedes 3.5 (kept on branch `feat/aks`)
-**Status:** Stages 1 to 3 applied in DEV; stage 4 ready to apply. Each later stage is written after the previous one is applied and checked.
+**Status:** Stages 1 to 4 applied in DEV; stage 5 ready to apply. Each later stage is written after the previous one is applied and checked.
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
 ## 1. Goal
@@ -65,7 +65,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 | 2 | `02-network` | env | VNet; subnets for AKS system pool, AKS user pool, private endpoints; NSG; optional route table to a firewall | /22 |
 | 3 | `03-observability` | shared, env | Log Analytics workspace (shared); Application Insights per environment, stored in the workspace | 30-day retention, 100 MB daily cap |
 | 4 | `04-registry` | shared | Container registry, no admin user, Entra only | Standard (public, no private endpoint); Premium in production |
-| 5 | `05-key-vault` | env | Key Vault, RBAC only, purge protection, public access off | Standard |
+| 5 | `05-key-vault` | env | Key Vault, RBAC only, public access off except your IP | Standard; 7-day recovery and purge protection off in DEV |
 | 6 | `06-audit` | env | Event Hubs namespace and hubs; evidence storage account with `outbox` and `evidence` containers | Event Hubs Standard, 1 unit; storage LRS |
 | 7 | `07-models` | env | Azure OpenAI account and model deployments, local keys off | One deployment, small quota |
 | 8 | `08-apim` | shared | APIM instance with managed identity | Developer or Basic v2, decided at this stage |

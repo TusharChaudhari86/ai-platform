@@ -50,6 +50,27 @@ run "registry_is_per_zone" {
   }
 }
 
+run "key_vault_is_per_environment" {
+  command = plan
+
+  assert {
+    condition     = output.names.key_vault == "kv-aiplat-dev-eus-acme"
+    error_message = "One Key Vault per environment."
+  }
+}
+
+run "rejects_a_key_vault_name_over_24_characters" {
+  command = plan
+
+  variables {
+    environment   = "prod"
+    location      = "westus3"
+    unique_suffix = "acme01"
+  }
+
+  expect_failures = [output.names]
+}
+
 run "uat_shares_the_nonprod_group_and_prod_does_not" {
   command = plan
 
