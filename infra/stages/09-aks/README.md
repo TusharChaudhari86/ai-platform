@@ -118,7 +118,7 @@ az aks check-acr -g $RG -n $AKS --acr acraiplatnonprodtdc.azurecr.io
 |---|---|
 | `MissingSubscriptionRegistration` | Run the provider registrations above |
 | `EncryptionAtHost` not enabled for the subscription | Feature not registered yet, or Microsoft.Compute not re-registered after it |
-| `QuotaExceeded` or `OperationNotAllowed` on vCPUs | Not enough `standardBasv2Family` quota; request 4 vCPUs in the portal under Quotas |
+| `ErrCode_InsufficientVCPUQuota` for `standardBasv2Family` | New subscriptions start with 0 for this family. Request 4 vCPUs (portal: Quotas > Compute > East US > Standard Basv2 Family vCPUs), then plan and apply again. Or use `Standard_D2als_v6`, which usually has quota but costs about twice as much |
 | `VMSizeNotSupported` or `SkuNotAvailable` | Size not offered in your zone; try `Standard_D2als_v6` |
 | Kubernetes version not supported | Pick one from `az aks get-versions -l eastus -o table` |
 | `Forbidden` from `kubectl` | Cluster Admin role not effective yet; wait a few minutes |
