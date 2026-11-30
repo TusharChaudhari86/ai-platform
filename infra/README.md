@@ -45,4 +45,6 @@ terraform plan -var-file=../../env/dev/common.tfvars -out=tfplan
 terraform apply tfplan
 ```
 
+If Terraform returns `403 AuthorizationFailure`, your public IP changed: run `scripts/update-my-ip.sh`, then re-apply the stages it lists.
+
 Tools: Terraform 1.9 or later (1.17.2 tested), Azure CLI, azurerm `~> 5.15`. Every stage has `terraform test` with a mocked provider, runnable without Azure.

@@ -7,4 +7,4 @@ purge_protection_enabled = false
 
 # Your public IP, so you can add secrets from the laptop. Same IP as
 # 01-foundation.tfvars; update both when it changes.
-key_vault_allowed_ips = ["198.51.100.12"]
+key_vault_allowed_ips = ["198.51.100.11"]

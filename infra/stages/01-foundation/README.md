@@ -112,7 +112,7 @@ terraform plan -var-file=../../env/dev/common.tfvars -var-file=../../env/dev/01-
 | Symptom | Cause |
 |---|---|
 | `403 AuthorizationFailure` during migration | Role assignment not effective yet; wait a minute or two |
-| `403 AuthorizationFailure` on any stage's `init` or `plan` | Your public IP changed and the state account blocks it. Terraform cannot fix this itself because it needs the state first. Add the new IP with `az storage account network-rule add -g rg-aiplat-nonprod-shared-eus --account-name staiplatnonprodtftdc --ip-address "$(curl -s -4 https://ifconfig.me)"`, put it in `01-foundation.tfvars` (and the other tfvars that list your IP), then re-apply this stage to remove the old one |
+| `403 AuthorizationFailure` on any stage's `init` or `plan` | Your public IP changed and the state account blocks it. Run `infra/scripts/update-my-ip.sh`: it adds the new IP to the state account, updates every tfvars file that lists your IP, and prints the stages to re-apply |
 | `MissingSubscriptionRegistration` | Run the `az provider register` line above |
 | Storage account name taken | `unique_suffix` must be unique across Azure; choose another |
 

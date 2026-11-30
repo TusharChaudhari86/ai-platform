@@ -14,4 +14,4 @@ model_deployments = {
 
 # Your public IP, so you can call the model from the laptop to test. Same IP as
 # 01-foundation.tfvars; update both when it changes.
-openai_allowed_ips = ["198.51.100.12"]
+openai_allowed_ips = ["198.51.100.11"]
