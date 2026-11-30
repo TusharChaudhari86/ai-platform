@@ -1,7 +1,7 @@
 # AI Platform | Terraform Plan
 
 **Revision:** 4.0 · DEV first, built in stages; supersedes 3.5 (kept on branch `feat/aks`)
-**Status:** Stages 1 to 8 applied in DEV; stage 9 ready to apply. Each later stage is written after the previous one is applied and checked.
+**Status:** Stages 1 to 9 applied in DEV; stage 10 (service endpoints in stages 2, 5, 6, 7) ready to apply. Each later stage is written after the previous one is applied and checked.
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
 ## 1. Goal
@@ -75,7 +75,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 
 | # | Stage | Configures |
 |---|---|---|
-| 10 | `10-private-access` | Private endpoints and DNS for Key Vault, Event Hubs, storage, Azure OpenAI, and the registry when Premium |
+| 10 | `10-private-access` | **DEV:** service endpoints instead (free), added to stages 2, 5, 6, 7. **Production:** private endpoints and DNS for Key Vault, Event Hubs, storage, Azure OpenAI, and the registry when Premium |
 | 11 | `11-entra` | Platform API app registration: scopes, app roles, VDI and connector clients |
 | 12 | `12-identities` | Workload identity for `mcp-gateway`; APIM identity rights on Azure OpenAI and Event Hubs; Event Hubs Capture into evidence storage; immutability on `evidence` |
 | 13 | `13-apim-llm` | APIM LLM API: token validation, tiers, token limits, managed identity to the model, audit logger, kill-switch named values |

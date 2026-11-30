@@ -16,7 +16,7 @@ Pay per token; nothing is billed while idle. `gpt-5-mini` is the cheapest chat m
 
 - No API keys: callers use Entra tokens.
 - The account makes no outbound calls of its own.
-- Public access denied except from `openai_allowed_ips` (your IP in DEV, for testing). With an empty list, only the private endpoint (stage 10) reaches it.
+- Firewall denies everything except `openai_allowed_ips` (your IP in DEV, for testing) and `openai_allowed_subnets` (APIM, through its Cognitive Services service endpoint from stage 2). With both empty, public access is off.
 - The deployment stays on its version until Azure retires it (`2027-07-13` for this model).
 
 ## Before you start
@@ -39,7 +39,7 @@ Values are in `../../env/dev/07-models.tfvars`. Your IP is there and in `01-foun
 
 ```bash
 terraform init -backend=false
-# 7 passed, mocked provider
+# 8 passed, mocked provider
 terraform test
 ```
 

@@ -10,7 +10,7 @@ Creates DEV's Key Vault. It will hold the credentials `mcp-gateway` uses to call
 ## Settings
 
 - Azure roles only, no access policies. `mcp-gateway` gets read-only Secrets User in stage 12.
-- Public access denied except from `key_vault_allowed_ips` (your IP in DEV). With an empty list, public access is off entirely and only the private endpoint (stage 10) reaches it.
+- Firewall denies everything except `key_vault_allowed_ips` (your IP in DEV) and `key_vault_allowed_subnets` (the AKS subnets, through their Key Vault service endpoint from stage 2). With both empty, public access is off entirely.
 - Not usable by VMs, disk encryption or ARM templates.
 - DEV: 7-day recovery and **purge protection off**, so `terraform destroy` frees the name at once. The code defaults to 90 days and purge protection on, for production. Purge protection cannot be turned off once on.
 
@@ -28,7 +28,7 @@ Values are in `../../env/dev/05-key-vault.tfvars`. Your IP is there and in `01-f
 
 ```bash
 terraform init -backend=false
-# 7 passed, mocked provider
+# 9 passed, mocked provider
 terraform test
 ```
 

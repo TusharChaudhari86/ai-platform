@@ -15,3 +15,6 @@ model_deployments = {
 # Your public IP, so you can call the model from the laptop to test. Same IP as
 # 01-foundation.tfvars; update both when it changes.
 openai_allowed_ips = ["198.51.100.11"]
+
+# APIM calls the model through its subnet's Cognitive Services service endpoint.
+openai_allowed_subnets = ["apim"]

@@ -1,5 +1,11 @@
 # Mocked provider: no Azure login, nothing created.
 mock_provider "azurerm" {
+  mock_data "azurerm_subnet" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-aks-system"
+    }
+  }
+
   mock_data "azurerm_client_config" {
     defaults = { object_id = "00000000-0000-0000-0000-0000000000a1" }
   }
@@ -109,4 +115,20 @@ run "rejects_zero_capacity" {
   }
 
   expect_failures = [var.model_deployments]
+}
+
+run "listed_subnets_pass_the_firewall" {
+  command = plan
+
+  variables {
+    openai_allowed_subnets = ["apim"]
+  }
+
+  assert {
+    condition = (
+      azurerm_cognitive_account.openai.public_network_access_enabled &&
+      [for r in azurerm_cognitive_account.openai.network_acls[0].virtual_network_rules : r.subnet_id] == ["/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-aks-system"]
+    )
+    error_message = "APIM's subnet passes the firewall."
+  }
 }

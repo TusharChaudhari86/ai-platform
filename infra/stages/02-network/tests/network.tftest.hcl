@@ -61,6 +61,20 @@ run "every_subnet_has_an_nsg_and_no_default_outbound" {
   }
 }
 
+run "subnets_get_service_endpoints_for_what_they_call" {
+  command = plan
+
+  assert {
+    condition = (
+      toset([for e in azurerm_subnet.this["aks_system"].service_endpoint : e.service]) == toset(["Microsoft.KeyVault", "Microsoft.EventHub", "Microsoft.Storage"]) &&
+      toset([for e in azurerm_subnet.this["aks_user"].service_endpoint : e.service]) == toset(["Microsoft.KeyVault", "Microsoft.EventHub", "Microsoft.Storage"]) &&
+      toset([for e in azurerm_subnet.this["apim"].service_endpoint : e.service]) == toset(["Microsoft.EventHub", "Microsoft.CognitiveServices"]) &&
+      length(azurerm_subnet.this["private_endpoints"].service_endpoint) == 0
+    )
+    error_message = "AKS subnets reach Key Vault, Event Hubs and Storage; APIM reaches Event Hubs and Azure OpenAI."
+  }
+}
+
 run "apim_subnet_admits_only_what_apim_needs" {
   command = plan
 

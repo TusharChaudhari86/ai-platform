@@ -90,3 +90,25 @@ variable "evidence_replication" {
     error_message = "evidence_replication must be LRS, ZRS, GRS or GZRS."
   }
 }
+
+variable "event_hubs_allowed_subnets" {
+  description = "Stage 2 subnet keys admitted through their Microsoft.EventHub service endpoint, for example aks_system and apim."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for k in var.event_hubs_allowed_subnets : contains(["aks_system", "aks_user", "apim"], k)])
+    error_message = "event_hubs_allowed_subnets entries must be aks_system, aks_user or apim."
+  }
+}
+
+variable "evidence_allowed_subnets" {
+  description = "Stage 2 subnet keys admitted to the evidence storage account through their Microsoft.Storage service endpoint, for example aks_system."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for k in var.evidence_allowed_subnets : contains(["aks_system", "aks_user", "apim"], k)])
+    error_message = "evidence_allowed_subnets entries must be aks_system, aks_user or apim."
+  }
+}

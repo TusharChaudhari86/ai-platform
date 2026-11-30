@@ -12,6 +12,8 @@ Creates DEV's VNet and subnets in the environment group. Nothing is attached to 
 | NSG | `nsg-aiplat-dev-eus-<subnet>` | — | One per subnet, Azure default rules only |
 | Route table | `rt-aiplat-dev-eus` | — | Only when `firewall_private_ip` is set: sends AKS egress to the hub firewall |
 
+Service endpoints (free) let the AKS subnets reach Key Vault, Event Hubs and Storage, and the APIM subnet reach Event Hubs and Azure OpenAI, over the Azure backbone. Stages 5, 6 and 7 admit these subnets in each resource's firewall. DEV uses them instead of private endpoints (about USD 31 a month).
+
 Subnets have default outbound access turned off. Without a firewall, AKS gets egress from its own load balancer (stage 9 reads `aks_outbound_type`).
 
 Not here: peering to a hub, DNS servers, flow logs (stage 15).
@@ -31,7 +33,7 @@ Values are in `../../env/dev/02-network.tfvars`. Change `vnet_address_space` now
 
 ```bash
 terraform init -backend=false
-# 9 passed, mocked provider
+# 10 passed, mocked provider
 terraform test
 ```
 

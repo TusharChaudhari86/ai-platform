@@ -77,3 +77,14 @@ variable "key_vault_allowed_ips" {
     error_message = "key_vault_allowed_ips must be IPv4 addresses or CIDR ranges."
   }
 }
+
+variable "key_vault_allowed_subnets" {
+  description = "Stage 2 subnet keys admitted through their Microsoft.KeyVault service endpoint, for example aks_system."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for k in var.key_vault_allowed_subnets : contains(["aks_system", "aks_user", "apim"], k)])
+    error_message = "key_vault_allowed_subnets entries must be aks_system, aks_user or apim."
+  }
+}

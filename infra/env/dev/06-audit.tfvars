@@ -8,3 +8,9 @@ event_hub_retention_days = 1
 
 # Cheapest replication.
 evidence_replication = "LRS"
+
+# mcp-gateway on AKS and the APIM logger send events through the subnets'
+# Event Hubs service endpoint; mcp-gateway writes its outbox through the
+# Storage service endpoint.
+event_hubs_allowed_subnets = ["aks_system", "aks_user", "apim"]
+evidence_allowed_subnets   = ["aks_system", "aks_user"]

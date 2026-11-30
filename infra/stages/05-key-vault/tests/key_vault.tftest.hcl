@@ -1,5 +1,11 @@
 # Mocked provider: no Azure login, nothing created.
 mock_provider "azurerm" {
+  mock_data "azurerm_subnet" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-aks-system"
+    }
+  }
+
   mock_data "azurerm_client_config" {
     defaults = { object_id = "00000000-0000-0000-0000-0000000000a1" }
   }
@@ -107,4 +113,31 @@ run "rejects_a_bad_ip" {
   }
 
   expect_failures = [var.key_vault_allowed_ips]
+}
+
+run "listed_subnets_pass_the_firewall" {
+  command = plan
+
+  variables {
+    key_vault_allowed_subnets = ["aks_system", "aks_user"]
+  }
+
+  assert {
+    condition = (
+      azurerm_key_vault.this.public_network_access_enabled &&
+      azurerm_key_vault.this.network_acls[0].default_action == "Deny" &&
+      toset(azurerm_key_vault.this.network_acls[0].virtual_network_subnet_ids) == toset(["/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-aks-system"])
+    )
+    error_message = "Only the listed subnets (and IPs) pass the firewall."
+  }
+}
+
+run "rejects_an_unknown_subnet_key" {
+  command = plan
+
+  variables {
+    key_vault_allowed_subnets = ["everything"]
+  }
+
+  expect_failures = [var.key_vault_allowed_subnets]
 }

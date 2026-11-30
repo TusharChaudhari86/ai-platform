@@ -26,6 +26,18 @@ locals {
     load-balancer = { priority = 120, port = "6390", source = "AzureLoadBalancer" }
   }
 
+  # Service endpoints: traffic from these subnets to the listed services stays
+  # on the Azure backbone, and each service's firewall can admit the subnet
+  # (stages 5, 6, 7). Free, unlike private endpoints.
+  # AKS (mcp-gateway): Key Vault secrets, Event Hubs audit, outbox storage.
+  # APIM: Event Hubs logger, Azure OpenAI.
+  service_endpoints = {
+    aks_system        = ["Microsoft.KeyVault", "Microsoft.EventHub", "Microsoft.Storage"]
+    aks_user          = ["Microsoft.KeyVault", "Microsoft.EventHub", "Microsoft.Storage"]
+    private_endpoints = []
+    apim              = ["Microsoft.EventHub", "Microsoft.CognitiveServices"]
+  }
+
   aks_subnets  = toset(["aks_system", "aks_user"])
   use_firewall = var.firewall_private_ip != null
 }
@@ -56,6 +68,14 @@ resource "azurerm_subnet" "this" {
 
   # Let NSG and route table rules apply to private endpoints too.
   private_endpoint_network_policies = each.key == "private_endpoints" ? "Enabled" : "Disabled"
+
+  dynamic "service_endpoint" {
+    for_each = toset(local.service_endpoints[each.key])
+
+    content {
+      service = service_endpoint.value
+    }
+  }
 }
 
 # One NSG per subnet with Azure's default rules only: VNet and load balancer

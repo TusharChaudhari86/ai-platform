@@ -17,6 +17,15 @@ data "azurerm_resource_group" "env" {
   name = local.names.rg_env
 }
 
+# Subnets from stage 2 with the matching service endpoint; looked up by name.
+data "azurerm_subnet" "allowed" {
+  for_each = toset(var.key_vault_allowed_subnets)
+
+  name                 = local.names.subnets[each.key]
+  virtual_network_name = local.names.vnet
+  resource_group_name  = local.names.rg_env
+}
+
 # Holds the credentials mcp-gateway uses for upstream MCP servers (plan D8).
 # Terraform writes no secrets here.
 resource "azurerm_key_vault" "this" {
@@ -38,14 +47,15 @@ resource "azurerm_key_vault" "this" {
   enabled_for_disk_encryption     = false
   enabled_for_template_deployment = false
 
-  # Public only for the listed IPs; otherwise reachable only through the
-  # private endpoint added in stage 10.
-  public_network_access_enabled = length(var.key_vault_allowed_ips) > 0
+  # Firewall admits only the listed IPs and subnets. With neither, public
+  # access is off and only a private endpoint could reach the vault.
+  public_network_access_enabled = length(var.key_vault_allowed_ips) + length(var.key_vault_allowed_subnets) > 0
 
   network_acls {
-    default_action = "Deny"
-    bypass         = "AzureServices"
-    ip_rules       = var.key_vault_allowed_ips
+    default_action             = "Deny"
+    bypass                     = "AzureServices"
+    ip_rules                   = var.key_vault_allowed_ips
+    virtual_network_subnet_ids = [for s in data.azurerm_subnet.allowed : s.id]
   }
 }
 

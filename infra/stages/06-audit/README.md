@@ -1,6 +1,6 @@
 # Stage 6: audit pipeline
 
-Creates where audit events go (plan D7): Event Hubs for the stream, and a storage account for the outbox and long-term evidence. Nothing sends yet. Capture into storage and immutability come in stage 12; senders reach Event Hubs through its private endpoint in stage 10.
+Creates where audit events go (plan D7): Event Hubs for the stream, and a storage account for the outbox and long-term evidence. Nothing sends yet. Capture into storage and immutability come in stage 12. Senders reach Event Hubs from the AKS and APIM subnets through their service endpoints (stage 2).
 
 | Resource | Name in DEV | Group | Notes |
 |---|---|---|---|
@@ -17,8 +17,8 @@ Event Hubs Standard with 1 throughput unit is about USD 22 a month whether used 
 
 ## Settings
 
-- Event Hubs: no SAS keys or connection strings, TLS 1.2, public access off. System-assigned identity for Capture.
-- Storage: no account keys or SAS, no anonymous access, TLS 1.2. No IP is allowed; only trusted Azure services (Event Hubs Capture) pass the firewall, everything else uses the private endpoint. Deleted blobs and containers recoverable for 7 days.
+- Event Hubs: no SAS keys or connection strings, TLS 1.2. Firewall admits only `event_hubs_allowed_subnets` (AKS and APIM in DEV); with none, public access is off. System-assigned identity for Capture.
+- Storage: no account keys or SAS, no anonymous access, TLS 1.2. No IP is allowed; only trusted Azure services (Event Hubs Capture) and `evidence_allowed_subnets` (AKS in DEV, for the outbox) pass the firewall. Deleted blobs and containers recoverable for 7 days.
 - Code defaults are production-grade (7-day hub retention, ZRS); DEV tfvars set the cheapest values.
 
 ## Before you start
@@ -35,7 +35,7 @@ Values are in `../../env/dev/06-audit.tfvars`.
 
 ```bash
 terraform init -backend=false
-# 7 passed, mocked provider
+# 9 passed, mocked provider
 terraform test
 ```
 

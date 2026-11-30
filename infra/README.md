@@ -20,8 +20,8 @@ Every stage folder has a README. Planned stages describe the intended design; th
 | [06-audit](stages/06-audit): Event Hubs, evidence storage | Applied in DEV |
 | [07-models](stages/07-models): Azure OpenAI | Applied in DEV |
 | [08-apim](stages/08-apim): API Management | Applied in DEV |
-| [09-aks](stages/09-aks): AKS cluster | Ready to apply |
-| [10-private-access](stages/10-private-access): private endpoints and DNS | Planned: README only |
+| [09-aks](stages/09-aks): AKS cluster | Applied in DEV |
+| [10-private-access](stages/10-private-access): private access | DEV uses service endpoints in stages 2, 5, 6, 7 instead; ready to apply |
 | [11-entra](stages/11-entra): platform API registration | Planned: README only |
 | [12-identities](stages/12-identities): identities, rights, Capture, immutability | Planned: README only |
 | [13-apim-llm](stages/13-apim-llm): APIM LLM API | Planned: README only |

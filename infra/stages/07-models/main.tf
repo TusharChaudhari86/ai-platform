@@ -17,6 +17,15 @@ data "azurerm_resource_group" "env" {
   name = local.names.rg_env
 }
 
+# Subnets from stage 2 with the matching service endpoint; looked up by name.
+data "azurerm_subnet" "allowed" {
+  for_each = toset(var.openai_allowed_subnets)
+
+  name                 = local.names.subnets[each.key]
+  virtual_network_name = local.names.vnet
+  resource_group_name  = local.names.rg_env
+}
+
 # Only APIM calls this in normal use (plan D1); its rights come in stage 12.
 resource "azurerm_cognitive_account" "openai" {
   name                  = local.names.openai
@@ -33,14 +42,22 @@ resource "azurerm_cognitive_account" "openai" {
   # The account makes no outbound calls of its own.
   outbound_network_access_restricted = true
 
-  # Public only for the listed IPs; otherwise reachable only through the
-  # private endpoint added in stage 10.
-  public_network_access_enabled = length(var.openai_allowed_ips) > 0
+  # Firewall admits only the listed IPs and subnets (APIM). With neither,
+  # public access is off and only a private endpoint could reach it.
+  public_network_access_enabled = length(var.openai_allowed_ips) + length(var.openai_allowed_subnets) > 0
 
   network_acls {
     default_action = "Deny"
     bypass         = "AzureServices"
     ip_rules       = var.openai_allowed_ips
+
+    dynamic "virtual_network_rules" {
+      for_each = data.azurerm_subnet.allowed
+
+      content {
+        subnet_id = virtual_network_rules.value.id
+      }
+    }
   }
 
   identity {

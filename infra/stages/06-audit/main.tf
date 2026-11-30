@@ -15,6 +15,15 @@ data "azurerm_resource_group" "env" {
   name = local.names.rg_env
 }
 
+# Subnets from stage 2 with the matching service endpoint; looked up by name.
+data "azurerm_subnet" "allowed" {
+  for_each = toset(concat(var.event_hubs_allowed_subnets, var.evidence_allowed_subnets))
+
+  name                 = local.names.subnets[each.key]
+  virtual_network_name = local.names.vnet
+  resource_group_name  = local.names.rg_env
+}
+
 # --- Event Hubs: the audit stream (plan D7) -------------------------------------
 
 resource "azurerm_eventhub_namespace" "this" {
@@ -29,10 +38,26 @@ resource "azurerm_eventhub_namespace" "this" {
   local_authentication_enabled = false
   minimum_tls_version          = "1.2"
 
-  # Senders (APIM, mcp-gateway) arrive through the private endpoint in stage 10.
-  # No network_rulesets block: with public access off there is nothing to
-  # filter, and azurerm refuses "Deny" without an IP or subnet rule.
-  public_network_access_enabled = false
+  # Senders (APIM, mcp-gateway) arrive from the listed subnets through their
+  # service endpoints. With no subnets, public access is off and there is no
+  # rule set: azurerm refuses "Deny" without an IP or subnet rule.
+  public_network_access_enabled = length(var.event_hubs_allowed_subnets) > 0
+
+  dynamic "network_rulesets" {
+    for_each = length(var.event_hubs_allowed_subnets) > 0 ? [1] : []
+
+    content {
+      default_action                 = "Deny"
+      public_network_access_enabled  = true
+      trusted_service_access_enabled = true
+      ip_rule                        = []
+
+      virtual_network_rule = [for k in var.event_hubs_allowed_subnets : {
+        subnet_id                                       = data.azurerm_subnet.allowed[k].id
+        ignore_missing_virtual_network_service_endpoint = false
+      }]
+    }
+  }
 
   # Capture (stage 12) writes to evidence storage with this identity.
   identity {
@@ -70,14 +95,15 @@ resource "azurerm_storage_account" "evidence" {
   https_traffic_only_enabled        = true
   infrastructure_encryption_enabled = true
 
-  # No IP is allowed. "Enabled" only so trusted Azure services, here Event Hubs
-  # Capture, can pass the firewall; everything else uses the private endpoint.
+  # No IP is allowed. "Enabled" so trusted Azure services (Event Hubs Capture)
+  # and the listed subnets can pass the firewall.
   public_network_access = "Enabled"
 
   network_rules {
-    default_action = "Deny"
-    bypass         = ["AzureServices"]
-    ip_rules       = []
+    default_action             = "Deny"
+    bypass                     = ["AzureServices"]
+    ip_rules                   = []
+    virtual_network_subnet_ids = [for k in var.evidence_allowed_subnets : data.azurerm_subnet.allowed[k].id]
   }
 
   blob_properties {

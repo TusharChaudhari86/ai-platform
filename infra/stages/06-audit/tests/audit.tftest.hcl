@@ -1,5 +1,11 @@
 # Mocked provider: no Azure login, nothing created.
-mock_provider "azurerm" {}
+mock_provider "azurerm" {
+  mock_data "azurerm_subnet" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-aks-system"
+    }
+  }
+}
 
 variables {
   subscription_id = "00000000-0000-0000-0000-000000000001"
@@ -119,4 +125,41 @@ run "rejects_retention_over_7_days" {
   }
 
   expect_failures = [var.event_hub_retention_days]
+}
+
+run "without_subnets_event_hubs_has_no_public_access" {
+  command = plan
+
+  assert {
+    condition     = !azurerm_eventhub_namespace.this.public_network_access_enabled
+    error_message = "No subnets, no public access."
+  }
+}
+
+run "listed_subnets_reach_event_hubs_and_storage" {
+  command = plan
+
+  variables {
+    event_hubs_allowed_subnets = ["aks_system", "apim"]
+    evidence_allowed_subnets   = ["aks_system"]
+  }
+
+  assert {
+    condition = (
+      azurerm_eventhub_namespace.this.public_network_access_enabled &&
+      azurerm_eventhub_namespace.this.network_rulesets[0].default_action == "Deny" &&
+      # The mock gives every subnet the same ID, so the rule set holds one entry.
+      [for r in azurerm_eventhub_namespace.this.network_rulesets[0].virtual_network_rule : r.subnet_id] == ["/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-aks-system"] &&
+      length(azurerm_eventhub_namespace.this.network_rulesets[0].ip_rule) == 0
+    )
+    error_message = "Event Hubs admits the listed subnets only."
+  }
+
+  assert {
+    condition = (
+      toset(azurerm_storage_account.evidence.network_rules[0].virtual_network_subnet_ids) == toset(["/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-aks-system"]) &&
+      length(azurerm_storage_account.evidence.network_rules[0].ip_rules) == 0
+    )
+    error_message = "Evidence storage admits the listed subnets and no IP."
+  }
 }
