@@ -23,7 +23,7 @@ Every stage folder has a README. Planned stages describe the intended design; th
 | [09-aks](stages/09-aks): AKS cluster | Applied in DEV |
 | [10-private-access](stages/10-private-access): private access | DEV uses service endpoints in stages 2, 5, 6, 7 instead; applied |
 | [11-entra](stages/11-entra): platform API registration | Applied in DEV |
-| [12-identities](stages/12-identities): identities, rights, Capture, immutability | Planned: README only |
+| [12-identities](stages/12-identities): identities, rights, immutability | Applied in DEV |
 | [13-apim-llm](stages/13-apim-llm): APIM LLM API | Planned: README only |
 | [14-apim-mcp](stages/14-apim-mcp): APIM MCP API | Planned: README only |
 | [15-monitoring](stages/15-monitoring): diagnostics and alerts | Planned: README only |

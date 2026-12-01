@@ -19,7 +19,8 @@ Event Hubs Standard with 1 throughput unit is about USD 22 a month whether used 
 
 - Event Hubs: no SAS keys or connection strings, TLS 1.2. Firewall admits only `event_hubs_allowed_subnets` (AKS and APIM in DEV); with none, public access is off. System-assigned identity for Capture.
 - Storage: no account keys or SAS, no anonymous access, TLS 1.2. No IP is allowed; only trusted Azure services (Event Hubs Capture) and `evidence_allowed_subnets` (AKS in DEV, for the outbox) pass the firewall. Deleted blobs and containers recoverable for 7 days.
-- Code defaults are production-grade (7-day hub retention, ZRS); DEV tfvars set the cheapest values.
+- **Capture** (`capture_enabled`) copies every event into `evidence`, one folder per hub, written with the namespace's own identity, which holds Storage Blob Data Contributor on that container. On by default; **off in DEV** because it costs about USD 0.10 an hour (USD 73 a month). Turn it on while testing the evidence path, then off.
+- Code defaults are production-grade (7-day hub retention, ZRS, Capture on); DEV tfvars set the cheapest values.
 
 ## Before you start
 
@@ -35,7 +36,7 @@ Values are in `../../env/dev/06-audit.tfvars`.
 
 ```bash
 terraform init -backend=false
-# 9 passed, mocked provider
+# 11 passed, mocked provider
 terraform test
 ```
 

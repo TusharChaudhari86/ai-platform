@@ -77,7 +77,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 |---|---|---|
 | 10 | `10-private-access` | **DEV:** service endpoints instead (free), added to stages 2, 5, 6, 7. **Production:** private endpoints and DNS for Key Vault, Event Hubs, storage, Azure OpenAI, and the registry when Premium |
 | 11 | `11-entra` | Platform API app registration: scopes, app roles, VDI and connector clients |
-| 12 | `12-identities` | Workload identity for `mcp-gateway`; APIM identity rights on Azure OpenAI and Event Hubs; Event Hubs Capture into evidence storage; immutability on `evidence` |
+| 12 | `12-identities` | Workload identity for `mcp-gateway`; APIM identity rights on Azure OpenAI and Event Hubs; immutability on `evidence`. Event Hubs Capture lives in stage 6 (off in DEV, USD 73 a month) |
 | 13 | `13-apim-llm` | APIM LLM API: token validation, tiers, token limits, managed identity to the model, audit logger, kill-switch named values |
 | 14 | `14-apim-mcp` | APIM MCP API, once `mcp-gateway` runs on AKS |
 | 15 | `15-monitoring` | Diagnostic settings and alerts |

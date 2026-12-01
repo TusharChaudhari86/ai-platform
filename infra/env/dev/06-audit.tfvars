@@ -14,3 +14,7 @@ evidence_replication = "LRS"
 # Storage service endpoint.
 event_hubs_allowed_subnets = ["aks_system", "aks_user", "apim"]
 evidence_allowed_subnets   = ["aks_system", "aks_user"]
+
+# Capture costs about USD 0.10 an hour (USD 73 a month) on Standard; off in DEV.
+# Turn on while testing the evidence path, then off again.
+capture_enabled = false

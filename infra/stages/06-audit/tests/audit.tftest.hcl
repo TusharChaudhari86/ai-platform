@@ -163,3 +163,30 @@ run "listed_subnets_reach_event_hubs_and_storage" {
     error_message = "Evidence storage admits the listed subnets and no IP."
   }
 }
+
+run "capture_writes_with_the_namespace_identity" {
+  command = plan
+
+  assert {
+    condition = (
+      azurerm_eventhub.this["mcp_exchanges"].capture_description[0].enabled &&
+      azurerm_eventhub.this["mcp_exchanges"].capture_description[0].destination[0].blob_container_name == "evidence" &&
+      azurerm_eventhub.this["mcp_exchanges"].capture_description[0].destination[0].storage_authentication_type == "SystemAssigned" &&
+      azurerm_role_assignment.capture_writer.role_definition_name == "Storage Blob Data Contributor"
+    )
+    error_message = "Capture is on by default and writes to evidence with the namespace identity."
+  }
+}
+
+run "dev_turns_capture_off" {
+  command = plan
+
+  variables {
+    capture_enabled = false
+  }
+
+  assert {
+    condition     = length(azurerm_eventhub.this["llm_requests"].capture_description) == 0
+    error_message = "No Capture when it is off."
+  }
+}

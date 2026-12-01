@@ -72,6 +72,30 @@ resource "azurerm_eventhub" "this" {
   namespace_id      = azurerm_eventhub_namespace.this.id
   partition_count   = 2
   message_retention = var.event_hub_retention_days
+
+  # Every event copied into evidence storage, one folder per hub, written with
+  # the namespace's own identity (no storage keys).
+  dynamic "capture_description" {
+    for_each = var.capture_enabled ? [1] : []
+
+    content {
+      enabled             = true
+      encoding            = "Avro"
+      interval_in_seconds = 300
+      size_limit_in_bytes = 314572800
+      skip_empty_archives = true
+
+      destination {
+        name                        = "EventHubArchive.AzureBlockBlob"
+        archive_name_format         = "{Namespace}/{EventHub}/{PartitionId}/{Year}/{Month}/{Day}/{Hour}/{Minute}/{Second}"
+        blob_container_name         = azurerm_storage_container.evidence.name
+        storage_account_id          = azurerm_storage_account.evidence.id
+        storage_authentication_type = "SystemAssigned"
+      }
+    }
+  }
+
+  depends_on = [azurerm_role_assignment.capture_writer]
 }
 
 # --- Evidence storage -----------------------------------------------------------
@@ -129,4 +153,12 @@ resource "azurerm_storage_container" "evidence" {
   name                  = local.names.evidence_container
   storage_account_id    = azurerm_storage_account.evidence.id
   container_access_type = "private"
+}
+
+# The namespace's identity writes Capture files into the evidence container.
+# Free; created even while Capture is off so turning it on needs no other change.
+resource "azurerm_role_assignment" "capture_writer" {
+  scope                = azurerm_storage_container.evidence.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_eventhub_namespace.this.identity[0].principal_id
 }

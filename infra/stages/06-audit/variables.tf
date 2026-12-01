@@ -112,3 +112,9 @@ variable "evidence_allowed_subnets" {
     error_message = "evidence_allowed_subnets entries must be aks_system, aks_user or apim."
   }
 }
+
+variable "capture_enabled" {
+  description = "Event Hubs Capture copies every event into the evidence container (plan D7). Costs about USD 0.10 an hour on Standard."
+  type        = bool
+  default     = true
+}
