@@ -37,8 +37,8 @@ scripts/                 check.sh, update-my-ip.sh, pre-commit-check.sh
 | 4 | [data](stacks/env/data) | env | Key Vault, Event Hubs, evidence storage, Azure OpenAI |
 | 5 | [apim](stacks/env/apim) | env | API Management instance (about 45 minutes) |
 | 6 | [aks](stacks/env/aks) | env | AKS cluster, mcp-gateway workload identity |
-| 7 | [identity](stacks/env/identity) | env | Entra platform API and developer-tools client |
-| 8 | [gateway](stacks/env/gateway) | env | Kill switch, LLM API, MCP APIs, APIM's rights |
+| 7 | [identity](stacks/env/identity) | env | Entra platform API, developer-tools client, mcp-gateway API |
+| 8 | [gateway](stacks/env/gateway) | env | Kill switch, LLM API, MCP APIs with token exchange, APIM's rights |
 | 9 | [onboarding](stacks/env/onboarding) | env | Application manifests and their grants |
 
 `apim` needs only `foundation`, so it can create while `data` and `aks` are applied.

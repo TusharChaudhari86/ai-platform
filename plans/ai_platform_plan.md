@@ -1,6 +1,6 @@
 # AI Platform | Terraform Plan
 
-**Revision:** 5.0 · modules, stacks and environments; supersedes 4.0 (the staged build, kept at tag `stages-final`)
+**Revision:** 5.1 · MCP token exchange (D22, D23); 5.0 introduced modules, stacks and environments; 4.0 (the staged build) is kept at tag `stages-final`
 **Status:** DEV is rebuilt from the modular code. UAT and production are not deployed.
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
@@ -37,9 +37,11 @@ Only **DEV** is deployed. The same code deploys UAT and production from their ow
 | D16 | Two resource groups: one per environment, one per zone for what the zone's environments share (state, log workspace, registry, alert mailbox, budget). |
 | D17 | Stacks find each other's resources by name through the `naming` module. No stack reads another stack's state. |
 | D18 | A resource is never reachable before its access rules exist: firewalls default to deny and admit only listed subnets and operator IPs. |
-| D19 | **New.** Names follow Microsoft's Cloud Adoption Framework: `<type>-<workload>[-<role>]-<env or zone>-<region>`, no instance number. |
-| D20 | **New.** Code is organised as reusable modules, deployable stacks (zone-scoped and environment-scoped) and per-environment values. One state per target and stack. |
-| D21 | **New.** Operator access (state, registry push, cluster admin, Key Vault and model access in DEV) goes to a list of operators in the zone's values, not to whoever runs Terraform. |
+| D19 | Names follow Microsoft's Cloud Adoption Framework: `<type>-<workload>[-<role>]-<env or zone>-<region>`, no instance number. |
+| D20 | Code is organised as reusable modules, deployable stacks (zone-scoped and environment-scoped) and per-environment values. One state per target and stack. |
+| D21 | Operator access (state, registry push, cluster admin, Key Vault and model access in DEV) goes to a list of operators in the zone's values, not to whoever runs Terraform. |
+| D22 | **New in 5.1.** Two tokens on the MCP path. The caller's **front token** (audience: platform API) ends at APIM. APIM exchanges it at Entra for a **server token** (audience: the mcp-gateway API) and sends only that, with `x-client-app` and `x-correlation-id`. Users: on-behalf-of (`scp mcp.forward`, plus `roles MCP.Use` when the user is assigned). Apps: on-behalf-of is not possible for app tokens, so APIM gets the token as the platform API (`roles MCP.Forward.All`) and names the app in `x-client-app`. If Entra refuses, or a user's server token lacks `MCP.Use`, APIM answers 403 and forwards nothing. Entra issues on-behalf-of tokens to users not assigned to the API ("assignment required" does not stop delegated tokens; tested in DEV), so the role is what enforces assignment. |
+| D23 | **New in 5.1.** No secret for the exchange: APIM signs it with a user-assigned managed identity that the platform API trusts as a federated credential. mcp-gateway verifies every server token itself (signature, issuer, audience, `azp` = platform API, and `mcp.forward` with `MCP.Use` or `MCP.Forward.All`) before any other step. |
 
 ## 3. Layout (D20)
 
@@ -63,10 +65,10 @@ How to deploy, add an environment or add a module: [infra/README.md](../infra/RE
 | 2 | `shared` | zone | Log Analytics, container registry, action group, subscription budget |
 | 3 | `foundation` | env | Resource group, VNet, subnets (AKS system, AKS user, private endpoints, APIM), NSGs, service endpoints, Application Insights |
 | 4 | `data` | env | Key Vault, Event Hubs, evidence storage with immutability, Azure OpenAI |
-| 5 | `apim` | env | API Management instance |
+| 5 | `apim` | env | API Management instance and its token-exchange identity |
 | 6 | `aks` | env | Private AKS cluster, `mcp-gateway` workload identity and its rights |
-| 7 | `identity` | env | Entra platform API (scopes, app roles), developer-tools client |
-| 8 | `gateway` | env | Kill switch, APIM's rights, LLM API, MCP APIs |
+| 7 | `identity` | env | Entra platform API (scopes, app roles), developer-tools client, mcp-gateway API (server-token audience) |
+| 8 | `gateway` | env | Kill switch, APIM's rights, federated credential for the token exchange, LLM API, MCP APIs |
 | 9 | `onboarding` | env | Application manifests and their grants |
 
 Each stack owns the diagnostic settings and alerts of its own resources.
@@ -81,9 +83,9 @@ Each stack owns the diagnostic settings and alerts of its own resources.
 | Registry, workspace | `craiplatnonprodeus`, `log-aiplat-nonprod-eus`, `appi-aiplat-dev-eus` |
 | Data | `kv-aiplat-dev-eus`, `evhns-aiplat-dev-eus` (`evh-mcp-exchanges`, `evh-llm-requests`), `oai-aiplat-dev-eus` |
 | Gateway and compute | `apim-aiplat-dev-eus`, `pip-aiplat-apim-dev-eus`, `aks-aiplat-dev-eus` |
-| Identities | `id-aiplat-aks-dev-eus`, `id-aiplat-akskubelet-dev-eus`, `id-aiplat-mcpgateway-dev-eus` |
+| Identities | `id-aiplat-aks-dev-eus`, `id-aiplat-akskubelet-dev-eus`, `id-aiplat-mcpgateway-dev-eus`, `id-aiplat-apim-dev-eus` |
 | Alerting | `ag-aiplat-nonprod-eus`, `budget-aiplat-nonprod`, `alert-aiplat-<what>-dev-eus` |
-| Entra | `aiplat-platform-api-dev` (`api://aiplat-platform-api-dev`), `aiplat-vdi-client-dev`, `aiplat-sample-app-dev` |
+| Entra | `aiplat-platform-api-dev` (`api://aiplat-platform-api-dev`), `aiplat-vdi-client-dev`, `aiplat-mcp-gateway-dev` (`api://aiplat-mcp-gateway-dev`), `aiplat-sample-app-dev` |
 
 ## 6. Security defaults
 
@@ -108,6 +110,9 @@ Each stack owns the diagnostic settings and alerts of its own resources.
 ## 8. Open
 
 - **Private endpoints for production (D10):** module and wiring to be written when production is built.
-- **`mcp-gateway`:** service code outside this repo; DEV runs an echo stand-in. The Varonis timeout test (G9) needs the real service.
+- **`mcp-gateway`:** service code outside this repo. DEV runs a stand-in: Envoy verifies the server token (D23) in front of an echo server. Recording the payload, policy check, upstream credential, MCP server call, result inspection and failing closed on those steps belong to the real service. The Varonis timeout test (G9) needs it.
+- **TLS between APIM and mcp-gateway:** the hop is HTTP inside the VNet and now carries a server token. The token is valid only for mcp-gateway and only APIM's subnet reaches it, but the real service should terminate TLS with a certificate from Key Vault.
+- **Per-server access in Entra:** one server-token audience for all MCP servers; which server and tool a caller may use is mcp-gateway's check.
+- **WAF and IP checks before APIM (diagram step 2):** needs Front Door Premium (D9), deferred.
 - **Front Door and the Claude connector sign-in (D9, G7):** deferred.
 - **Capture into immutable storage (G4):** code is in place and off in DEV; turn `capture_enabled` on to test it.
