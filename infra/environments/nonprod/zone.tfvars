@@ -16,4 +16,4 @@ tags = {
 operator_object_ids = ["00000000-5c4b-4000-8000-000000000003"]
 
 # Where operators work from. Update with scripts/update-my-ip.sh when it changes.
-operator_ips = ["198.51.100.11"]
+operator_ips = ["198.51.100.14"]
