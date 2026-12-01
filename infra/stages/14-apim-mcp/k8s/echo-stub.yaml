@@ -1,20 +1,23 @@
 # Stand-in for mcp-gateway until the real service exists. It echoes every
 # request back as JSON, so the APIM -> VNet -> AKS path can be tested.
-# Deployed by ../deploy-stub.sh, which fills in __CLIENT_ID__ and __REGISTRY__.
+# Deployed by ../deploy-stub.sh, which fills in __REGISTRY__.
+#
+# It runs with NO Azure identity and no Kubernetes token: an echo server is
+# untrusted code that answers callers, and must never hold the mcp-gateway
+# identity from stage 12.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: mcp-gateway
 ---
-# Same service account the real mcp-gateway will use; stage 12 federated
-# the mcp-gateway identity to it.
+# Its own service account, without the workload identity annotation. The
+# mcp-gateway service account is left for the real service.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: mcp-gateway
+  name: echo-stub
   namespace: mcp-gateway
-  annotations:
-    azure.workload.identity/client-id: "__CLIENT_ID__"
+automountServiceAccountToken: false
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -32,10 +35,9 @@ spec:
     metadata:
       labels:
         app: echo-stub
-        azure.workload.identity/use: "true"
     spec:
-      serviceAccountName: mcp-gateway
-      automountServiceAccountToken: true
+      serviceAccountName: echo-stub
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -47,6 +49,14 @@ spec:
           env:
             - name: PORT
               value: "8080"
+            # Turn off the echo server's features that return files,
+            # environment variables and host details on request.
+            - name: ENABLE__FILE
+              value: "false"
+            - name: ENABLE__ENVIRONMENT
+              value: "false"
+            - name: ENABLE__HOST
+              value: "false"
           ports:
             - containerPort: 8080
           resources:

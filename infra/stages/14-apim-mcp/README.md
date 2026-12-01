@@ -24,7 +24,7 @@ APIM writes no MCP audit records itself: `mcp-gateway` sends every exchange to `
 ## The stand-in
 
 - Image `echo-server:0.9.2`, copied into the registry (`az acr import`), so AKS pulls only from ACR.
-- Runs as service account `mcp-gateway`, the one stage 12 federated to the mcp-gateway identity, as the real service will.
+- Runs as its own service account `echo-stub` with **no Azure identity and no Kubernetes token**, and with the echo server's file, environment and host features off. An echo server answers callers with what they ask for, so it must never hold the mcp-gateway identity; the `mcp-gateway` service account is left for the real service.
 - Non-root, read-only filesystem, no Linux capabilities.
 - Internal load balancer with fixed address `10.20.0.250` in `snet-aks-system`.
 - Network policy: only the APIM subnet (`10.20.3.0/24`) may reach it; other pods in the cluster cannot.
