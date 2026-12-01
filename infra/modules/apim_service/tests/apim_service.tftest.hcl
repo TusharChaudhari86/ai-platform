@@ -2,6 +2,14 @@
 mock_provider "azurerm" {}
 
 override_resource {
+  target          = azurerm_user_assigned_identity.token_exchange
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-test"
+  }
+}
+
+override_resource {
   target          = azurerm_public_ip.apim
   override_during = plan
   values = {
@@ -17,6 +25,8 @@ variables {
   subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-test/providers/Microsoft.Network/virtualNetworks/vnet-test/subnets/snet-apim"
   publisher_name      = "AI Platform"
   publisher_email     = "team@contoso.com"
+
+  token_exchange_identity_name = "id-test"
 }
 
 run "apim_sits_in_its_subnet_with_its_own_ip" {
@@ -41,9 +51,9 @@ run "secure_defaults" {
       azurerm_api_management.this.sku_name == "Premium_1" &&
       azurerm_api_management.this.virtual_network_type == "Internal" &&
       azurerm_api_management.this.min_api_version == "2021-08-01" &&
-      azurerm_api_management.this.identity[0].type == "SystemAssigned"
+      azurerm_api_management.this.identity[0].type == "SystemAssigned, UserAssigned"
     )
-    error_message = "Defaults: Premium, gateway reachable only from the VNet, old management APIs blocked, managed identity."
+    error_message = "Defaults: Premium, gateway reachable only from the VNet, old management APIs blocked, managed identities."
   }
 
   assert {
@@ -90,4 +100,16 @@ run "rejects_a_bad_publisher_email" {
   }
 
   expect_failures = [var.publisher_email]
+}
+
+run "token_exchange_identity_is_attached_to_apim" {
+  command = plan
+
+  assert {
+    condition = (
+      azurerm_user_assigned_identity.token_exchange.name == "id-test" &&
+      azurerm_api_management.this.identity[0].identity_ids == toset([azurerm_user_assigned_identity.token_exchange.id])
+    )
+    error_message = "APIM carries a user-assigned identity for the token exchange; Entra accepts only user-assigned identities as federated credentials."
+  }
 }

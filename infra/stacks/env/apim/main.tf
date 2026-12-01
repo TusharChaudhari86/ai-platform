@@ -31,6 +31,8 @@ module "apim" {
   virtual_network_type = var.apim_virtual_network_type
   publisher_name       = var.publisher_name
   publisher_email      = var.publisher_email
+
+  token_exchange_identity_name = local.names.identities.apim
 }
 
 module "monitoring" {

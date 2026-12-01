@@ -17,3 +17,13 @@ output "principal_id" {
   description = "Object ID of APIM's managed identity."
   value       = azurerm_api_management.this.identity[0].principal_id
 }
+
+output "token_exchange_identity" {
+  description = "User-assigned identity APIM signs token exchanges with."
+  value = {
+    name         = azurerm_user_assigned_identity.token_exchange.name
+    id           = azurerm_user_assigned_identity.token_exchange.id
+    client_id    = azurerm_user_assigned_identity.token_exchange.client_id
+    principal_id = azurerm_user_assigned_identity.token_exchange.principal_id
+  }
+}

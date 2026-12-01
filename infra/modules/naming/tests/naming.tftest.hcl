@@ -48,7 +48,7 @@ run "env_names_follow_caf" {
       output.env.apim == "apim-aiplat-dev-eus" &&
       output.env.apim_public_ip == "pip-aiplat-apim-dev-eus" &&
       output.env.aks == "aks-aiplat-dev-eus" &&
-      output.env.identities == { aks = "id-aiplat-aks-dev-eus", aks_kubelet = "id-aiplat-akskubelet-dev-eus", mcp_gateway = "id-aiplat-mcpgateway-dev-eus" }
+      output.env.identities == { aks = "id-aiplat-aks-dev-eus", aks_kubelet = "id-aiplat-akskubelet-dev-eus", mcp_gateway = "id-aiplat-mcpgateway-dev-eus", apim = "id-aiplat-apim-dev-eus" }
     )
     error_message = "Data, APIM or AKS names do not match the naming table."
   }
@@ -58,6 +58,9 @@ run "env_names_follow_caf" {
       output.env.platform_api == "aiplat-platform-api-dev" &&
       output.env.platform_api_uri == "api://aiplat-platform-api-dev" &&
       output.env.vdi_client == "aiplat-vdi-client-dev" &&
+      output.env.mcp_gateway_api == "aiplat-mcp-gateway-dev" &&
+      output.env.mcp_gateway_api_uri == "api://aiplat-mcp-gateway-dev" &&
+      output.env.token_exchange_credential == "apim-token-exchange" &&
       format(output.env.alert_format, "apim5xx") == "alert-aiplat-apim5xx-dev-eus"
     )
     error_message = "Entra or alert names do not match the naming table."
@@ -72,7 +75,8 @@ run "ids_are_built_from_names" {
       output.ids.zone.log_analytics == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-shared-nonprod-eus/providers/Microsoft.OperationalInsights/workspaces/log-aiplat-nonprod-eus" &&
       output.ids.env.subnets["apim"] == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-apim" &&
       output.ids.env.event_hubs["llm_requests"] == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.EventHub/namespaces/evhns-aiplat-dev-eus/eventhubs/evh-llm-requests" &&
-      endswith(output.ids.env.outbox_container, "/storageAccounts/staiplatevdeveus/blobServices/default/containers/outbox")
+      endswith(output.ids.env.outbox_container, "/storageAccounts/staiplatevdeveus/blobServices/default/containers/outbox") &&
+      output.ids.env.identities.apim == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-aiplat-apim-dev-eus"
     )
     error_message = "IDs are not built from the names."
   }
@@ -104,7 +108,9 @@ run "uat_shares_the_zone_and_differs_from_dev" {
       output.env.resource_group == "rg-aiplat-uat-eus" &&
       output.env.apim == "apim-aiplat-uat-eus" &&
       output.env.evidence_storage == "staiplatevuateus" &&
-      output.env.platform_api == "aiplat-platform-api-uat"
+      output.env.platform_api == "aiplat-platform-api-uat" &&
+      output.env.mcp_gateway_api_uri == "api://aiplat-mcp-gateway-uat" &&
+      output.env.identities.apim == "id-aiplat-apim-uat-eus"
     )
     error_message = "UAT shares zone resources and has its own environment names."
   }

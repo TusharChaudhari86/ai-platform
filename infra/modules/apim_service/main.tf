@@ -9,6 +9,16 @@ resource "azurerm_public_ip" "apim" {
   tags                = var.tags
 }
 
+# APIM proves it is the platform API with this identity when it exchanges a
+# caller's token for an mcp-gateway token. Entra accepts only user-assigned
+# identities as federated credentials, so the system-assigned one cannot do it.
+resource "azurerm_user_assigned_identity" "token_exchange" {
+  name                = var.token_exchange_identity_name
+  resource_group_name = var.resource_group_name
+  location            = var.location
+  tags                = var.tags
+}
+
 # The single entry point for LLM and MCP traffic of one environment (plan D4).
 resource "azurerm_api_management" "this" {
   name                = var.name
@@ -19,9 +29,11 @@ resource "azurerm_api_management" "this" {
   publisher_email     = var.publisher_email
   tags                = var.tags
 
-  # Calls Azure OpenAI and Event Hubs with this identity.
+  # System-assigned: calls Azure OpenAI and Event Hubs.
+  # User-assigned: signs the token exchange for mcp-gateway.
   identity {
-    type = "SystemAssigned"
+    type         = "SystemAssigned, UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.token_exchange.id]
   }
 
   # In the VNet so it reaches service endpoints and AKS.

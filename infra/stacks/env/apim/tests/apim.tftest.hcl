@@ -2,6 +2,14 @@
 mock_provider "azurerm" {}
 
 override_resource {
+  target          = module.apim.azurerm_user_assigned_identity.token_exchange
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-aiplat-apim-dev-eus"
+  }
+}
+
+override_resource {
   target          = module.apim.azurerm_public_ip.apim
   override_during = plan
   values = {
@@ -37,6 +45,7 @@ run "apim_belongs_to_the_environment" {
   assert {
     condition = (
       output.apim.name == "apim-aiplat-dev-eus" &&
+      output.apim.token_exchange_identity.name == "id-aiplat-apim-dev-eus" &&
       output.alerts == ["alert-aiplat-apim5xx-dev-eus"]
     )
     error_message = "One APIM per environment, with its 5xx alert."

@@ -6,6 +6,7 @@ The environment's API Management instance: the single entry point for LLM and MC
 |---|---|---|
 | Public IP | `pip-aiplat-apim-dev-eus` | Standard, static; APIM in a VNet needs its own |
 | API Management | `apim-aiplat-dev-eus` | Developer tier in `snet-apim`, External mode. Gateway: `https://apim-aiplat-dev-eus.azure-api.net` |
+| Managed identity | `id-aiplat-apim-dev-eus` | User-assigned, on APIM; the platform API trusts it to sign token exchanges for mcp-gateway (federated credential in `gateway`) |
 | Diagnostic setting | `diag-aiplat-nonprod-eus` | Gateway logs to the zone workspace |
 | Alert | `alert-aiplat-apim5xx-dev-eus` | More than 5 server errors in 5 minutes |
 
@@ -32,7 +33,7 @@ Let the apply finish; do not interrupt it.
 ## Checks
 
 ```bash
-az apim show -g rg-aiplat-dev-eus --name apim-aiplat-dev-eus --query "{sku:sku.name, state:provisioningState, vnetType:virtualNetworkType, identity:identity.type}" -o jsonc
+az apim show -g rg-aiplat-dev-eus --name apim-aiplat-dev-eus --query "{sku:sku.name, state:provisioningState, vnetType:virtualNetworkType, identity:identity.type, uami:keys(identity.userAssignedIdentities)}" -o jsonc
 curl -s -o /dev/null -w '%{http_code}\n' https://apim-aiplat-dev-eus.azure-api.net/status-0123456789abcdef
 ```
 

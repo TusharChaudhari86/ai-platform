@@ -65,3 +65,8 @@ variable "publisher_email" {
     error_message = "publisher_email must be an email address."
   }
 }
+
+variable "token_exchange_identity_name" {
+  description = "Name of the user-assigned identity APIM signs token exchanges with (federated credential on the platform API)."
+  type        = string
+}

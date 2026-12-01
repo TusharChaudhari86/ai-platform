@@ -12,3 +12,12 @@ output "vdi_client_id" {
   description = "Client ID developer tools use to sign users in."
   value       = module.entra_platform_api.vdi_client_id
 }
+
+output "mcp_gateway_api" {
+  description = "mcp-gateway API client ID (the audience mcp-gateway checks), identifier URI and forwarder."
+  value = {
+    client_id           = module.entra_mcp_gateway_api.client_id
+    identifier_uri      = module.entra_mcp_gateway_api.identifier_uri
+    forwarder_client_id = module.entra_platform_api.client_id
+  }
+}

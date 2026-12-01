@@ -1,5 +1,6 @@
 # The environment's Entra objects: the platform API every caller requests a
-# token for, and the public client developer tools sign in with. Tenant-wide;
+# token for, the public client developer tools sign in with, and the
+# mcp-gateway API APIM exchanges callers' tokens for. Tenant-wide;
 # needs the Application Administrator role or higher.
 module "naming" {
   source          = "../../../modules/naming"
@@ -19,4 +20,20 @@ module "entra_platform_api" {
   owner_object_ids              = var.operator_object_ids
   assigned_principal_object_ids = var.operator_object_ids
   preauthorize_azure_cli        = var.preauthorize_azure_cli
+}
+
+# Server tokens for mcp-gateway. The platform API is the forwarder: APIM holds
+# its credential (a federated credential, added in the gateway stack).
+module "entra_mcp_gateway_api" {
+  source = "../../../modules/entra_mcp_gateway_api"
+
+  name                          = module.naming.env.mcp_gateway_api
+  identifier_uri                = module.naming.env.mcp_gateway_api_uri
+  owner_object_ids              = var.operator_object_ids
+  assigned_principal_object_ids = var.operator_object_ids
+
+  forwarder = {
+    client_id                   = module.entra_platform_api.client_id
+    service_principal_object_id = module.entra_platform_api.service_principal_object_id
+  }
 }

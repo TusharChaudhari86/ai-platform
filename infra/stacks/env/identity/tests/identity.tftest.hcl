@@ -1,6 +1,18 @@
 # Mocked provider: no Entra sign-in, nothing created.
 mock_provider "azuread" {}
 
+override_resource {
+  target          = module.entra_platform_api.azuread_application.platform_api
+  override_during = plan
+  values          = { client_id = "00000000-0000-0000-0000-0000000000c1" }
+}
+
+override_resource {
+  target          = module.entra_platform_api.azuread_service_principal.platform_api
+  override_during = plan
+  values          = { object_id = "00000000-0000-0000-0000-0000000000d1" }
+}
+
 variables {
   subscription_id     = "00000000-0000-0000-0000-000000000001"
   tenant_id           = "00000000-0000-0000-0000-000000000002"
@@ -22,6 +34,18 @@ run "platform_api_carries_the_environment" {
   }
 }
 
+run "platform_api_forwards_to_the_mcp_gateway_api" {
+  command = plan
+
+  assert {
+    condition = (
+      output.mcp_gateway_api.identifier_uri == "api://aiplat-mcp-gateway-dev" &&
+      output.mcp_gateway_api.forwarder_client_id == "00000000-0000-0000-0000-0000000000c1"
+    )
+    error_message = "The environment's mcp-gateway API trusts the environment's platform API as its only forwarder."
+  }
+}
+
 run "uat_gets_its_own_platform_api" {
   command = plan
 
@@ -30,7 +54,7 @@ run "uat_gets_its_own_platform_api" {
   }
 
   assert {
-    condition     = output.platform_api.identifier_uri == "api://aiplat-platform-api-uat"
+    condition     = output.platform_api.identifier_uri == "api://aiplat-platform-api-uat" && output.mcp_gateway_api.identifier_uri == "api://aiplat-mcp-gateway-uat"
     error_message = "UAT does not collide with DEV."
   }
 }

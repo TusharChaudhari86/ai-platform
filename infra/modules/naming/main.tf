@@ -70,6 +70,7 @@ locals {
       aks         = "id-${local.w}-aks-${local.env_suffix}"
       aks_kubelet = "id-${local.w}-akskubelet-${local.env_suffix}"
       mcp_gateway = "id-${local.w}-mcpgateway-${local.env_suffix}"
+      apim        = "id-${local.w}-apim-${local.env_suffix}"
     }
     alert_format = "alert-${local.w}-%s-${local.env_suffix}"
 
@@ -77,6 +78,13 @@ locals {
     platform_api     = "${local.w}-platform-api-${coalesce(local.e, "none")}"
     platform_api_uri = "api://${local.w}-platform-api-${coalesce(local.e, "none")}"
     vdi_client       = "${local.w}-vdi-client-${coalesce(local.e, "none")}"
+
+    # Audience of the server tokens APIM obtains for mcp-gateway.
+    mcp_gateway_api     = "${local.w}-mcp-gateway-${coalesce(local.e, "none")}"
+    mcp_gateway_api_uri = "api://${local.w}-mcp-gateway-${coalesce(local.e, "none")}"
+
+    # Federated credential on the platform API that trusts APIM's identity.
+    token_exchange_credential = "apim-token-exchange"
   }
 
   env_rg      = "${local.sub}/resourceGroups/${local.env_names.resource_group}"
@@ -97,5 +105,6 @@ locals {
     openai               = "${local.env_rg}/providers/Microsoft.CognitiveServices/accounts/${local.env_names.openai}"
     apim                 = "${local.env_rg}/providers/Microsoft.ApiManagement/service/${local.env_names.apim}"
     aks                  = "${local.env_rg}/providers/Microsoft.ContainerService/managedClusters/${local.env_names.aks}"
+    identities           = { for key, name in local.env_names.identities : key => "${local.env_rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${name}" }
   }
 }

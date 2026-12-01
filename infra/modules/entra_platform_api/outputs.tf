@@ -3,6 +3,11 @@ output "client_id" {
   value       = azuread_application.platform_api.client_id
 }
 
+output "service_principal_object_id" {
+  description = "Object ID of the platform API's service principal; it forwards MCP calls to mcp-gateway."
+  value       = azuread_service_principal.platform_api.object_id
+}
+
 output "identifier_uri" {
   description = "Platform API identifier URI."
   value       = var.identifier_uri
