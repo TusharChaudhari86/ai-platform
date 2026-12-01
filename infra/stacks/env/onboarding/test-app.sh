@@ -3,7 +3,8 @@
 #   1. creates a client secret that expires in 1 day and stores it only in
 #      Key Vault (never printed, never in Terraform state);
 #   2. signs in as the app (client credentials) for the platform API;
-#   3. calls the LLM API and the MCP echo API through APIM.
+#   3. calls the LLM API and the MCP echo API through APIM; for MCP, APIM gets
+#      a server token as the platform API and names this app in x-client-app.
 # Names come from Terraform outputs, so the same script serves every environment.
 #
 # Usage: ./test-app.sh <env> [manifest-name]          (default sample-app)
@@ -68,4 +69,7 @@ echo "   LLM: HTTP $LLM_STATUS, answer: $(jq -r '.choices[0].message.content // 
 MCP_STATUS="$(curl -s -o "$OUT/mcp.json" -w '%{http_code}' -X POST "$APIM/ai/mcp/echo/mcp" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')"
-echo "   MCP echo: HTTP $MCP_STATUS, caller seen by mcp-gateway: $(jq -r '.request.headers["x-aiplat-caller-id"] // .' "$OUT/mcp.json" 2>/dev/null)"
+echo "   MCP echo: HTTP $MCP_STATUS"
+echo "   mcp-gateway saw: client app $(jq -r '.request.headers["x-client-app"] // "none"' "$OUT/mcp.json" 2>/dev/null)," \
+  "server token roles $(jq -r '.request.headers["x-token-roles"] // "" | if . == "" then "none" else (@base64d | fromjson | join(" ")) end' "$OUT/mcp.json" 2>/dev/null)," \
+  "token passed on: $(jq -r 'if .request.headers.authorization then "YES" else "no" end' "$OUT/mcp.json" 2>/dev/null)"

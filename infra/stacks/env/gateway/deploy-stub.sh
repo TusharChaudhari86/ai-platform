@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Deploys (or removes) the mcp-gateway stand-in on an environment's private AKS
-# cluster through `az aks command invoke`, since the API server is not
-# reachable from a laptop. Names and addresses come from the gateway stack's
-# `stub` output, so the same script serves every environment.
+# Deploys (or removes) the mcp-gateway stand-in (Envoy checking server tokens,
+# in front of an echo server) on an environment's private AKS cluster through
+# `az aks command invoke`, since the API server is not reachable from a laptop.
+# Names, addresses and IDs come from the gateway stack's `stub` output, so the
+# same script serves every environment.
 #
 # Usage: ./deploy-stub.sh <env> [apply|delete]      (default apply)
 set -euo pipefail
@@ -13,7 +14,8 @@ ACTION="${2:-apply}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TF="$HERE/../../../tf"
-IMAGE="echo-server:0.9.2"
+# Images and where they are copied from; AKS pulls only from the zone's registry.
+IMAGES=("echo-server:0.9.2=docker.io/ealen/echo-server:0.9.2" "envoy:v1.39.6=docker.io/envoyproxy/envoy:v1.39.6")
 
 STUB="$("$TF" "$ENV_NAME" gateway output -json stub)"
 RG="$(jq -r .resource_group <<<"$STUB")"
@@ -22,18 +24,34 @@ REGISTRY="$(jq -r .registry_name <<<"$STUB")"
 APIM_CIDR="$(jq -r .apim_subnet_prefix <<<"$STUB")"
 LB_IP="$(jq -r '.servers.echo // empty' <<<"$STUB" | sed -E 's#^https?://##')"
 [[ -n "$LB_IP" ]] || { echo "mcp_servers has no 'echo' entry in environments/$ENV_NAME/gateway.tfvars" >&2; exit 1; }
+TENANT_ID="$(jq -r .tenant_id <<<"$STUB")"
+GATEWAY_CLIENT_ID="$(jq -r .gateway_api_client_id <<<"$STUB")"
+FORWARDER_CLIENT_ID="$(jq -r .forwarder_client_id <<<"$STUB")"
+for id in "$TENANT_ID" "$GATEWAY_CLIENT_ID" "$FORWARDER_CLIENT_ID"; do
+  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "gateway stack output 'stub' lacks tenant or client IDs; apply the identity and gateway stacks first" >&2; exit 1; }
+done
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 sed -e "s|__REGISTRY__|$REGISTRY.azurecr.io|" -e "s|__LB_IP__|$LB_IP|" -e "s|__APIM_CIDR__|$APIM_CIDR|" \
+  -e "s|__TENANT_ID__|$TENANT_ID|g" -e "s|__GATEWAY_CLIENT_ID__|$GATEWAY_CLIENT_ID|g" -e "s|__FORWARDER_CLIENT_ID__|$FORWARDER_CLIENT_ID|g" \
   "$HERE/k8s/echo-stub.yaml" >"$WORK/echo-stub.yaml"
+CONFIG_HASH="$(shasum -a 256 "$WORK/echo-stub.yaml" | cut -c1-16)"
+sed -i.bak "s|__ENVOY_CONFIG_HASH__|$CONFIG_HASH|" "$WORK/echo-stub.yaml" && rm "$WORK/echo-stub.yaml.bak"
+if grep -q "__[A-Z_]*__" "$WORK/echo-stub.yaml"; then
+  echo "Unfilled placeholder in echo-stub.yaml" >&2; exit 1
+fi
 
 if [[ "$ACTION" == "apply" ]]; then
-  # AKS pulls only from the zone's registry; copy the image there once.
-  if ! az acr repository show --name "$REGISTRY" --image "$IMAGE" -o none 2>/dev/null; then
-    echo "Importing $IMAGE into $REGISTRY..."
-    az acr import --name "$REGISTRY" --source "docker.io/ealen/$IMAGE" --image "$IMAGE" -o none
-  fi
+  # Copy each image into the zone's registry once.
+  for entry in "${IMAGES[@]}"; do
+    image="${entry%%=*}"
+    source="${entry#*=}"
+    if ! az acr repository show --name "$REGISTRY" --image "$image" -o none 2>/dev/null; then
+      echo "Importing $image into $REGISTRY..."
+      az acr import --name "$REGISTRY" --source "$source" --image "$image" -o none
+    fi
+  done
   CMD="kubectl apply -f echo-stub.yaml && kubectl -n mcp-gateway rollout status deploy/echo-stub --timeout=180s && kubectl -n mcp-gateway get svc echo-stub -o wide"
 else
   CMD="kubectl delete -f echo-stub.yaml --ignore-not-found"

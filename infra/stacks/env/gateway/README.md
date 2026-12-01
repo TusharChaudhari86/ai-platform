@@ -7,9 +7,19 @@ What the environment's APIM publishes.
 | Role assignments | — | APIM's identity: Cognitive Services OpenAI User on the model account; Event Hubs Data Sender on `evh-llm-requests` only |
 | Named values | `kill-switch-global`, `kill-switch-blocklist` | Kill switch (plan D13). Created once, then changed only by operators |
 | LLM API | `/ai/llm` | Entra token, permission, token limit, Azure OpenAI with APIM's identity, audit to `evh-llm-requests`. Only `POST` chat completions and embeddings are published; stateful routes (files, batches, assistants, responses) return 404, and `store` is forced to `false` |
-| MCP APIs | `/ai/mcp/<server>` | One per entry in `mcp_servers`; routed to `mcp-gateway` with the caller in `x-aiplat-*` headers and its token removed |
+| Federated credential | `apim-token-exchange` on the platform API | Trusts APIM's identity `id-aiplat-apim-<env>-<region>`; no secret |
+| MCP APIs | `/ai/mcp/<server>` | One per entry in `mcp_servers`. Front token checked, rate limit (`mcp_calls_per_minute`), front token exchanged for a server token for `api://aiplat-mcp-gateway-<env>`, sent to `mcp-gateway` with `x-client-app` and `x-correlation-id`; streamed |
 
 Needs: `apim`, `data`, `identity`; for MCP calls also `aks` and a backend.
+
+## MCP tokens (sequence diagram)
+
+| Caller | Front token (to APIM) | Server token (APIM to mcp-gateway) | How APIM gets it |
+|---|---|---|---|
+| User | `aud` platform API, `scp mcp.invoke` | `aud` mcp-gateway API, `scp mcp.forward`, `roles MCP.Use` (assigned users only), `oid` = the user, `azp` = platform API | On-behalf-of |
+| App | `aud` platform API, `roles MCP.Invoke.All` | `aud` mcp-gateway API, `roles MCP.Forward.All`, `azp` = platform API | Client credentials as the platform API; the app is named in `x-client-app` |
+
+APIM signs both requests with its user-assigned identity (federated credential), so no secret exists. If Entra refuses, or a user's server token lacks `MCP.Use` (the user is not assigned to the mcp-gateway API), APIM answers 403 and nothing reaches mcp-gateway. Entra issues on-behalf-of tokens to unassigned users too, which is why the role is checked. mcp-gateway must verify every server token itself (signature, issuer, audience, `azp`, scope and role) before doing anything else.
 
 Values: `environments/<env>/gateway.tfvars`.
 
@@ -27,16 +37,19 @@ Values: `environments/<env>/gateway.tfvars`.
 
 ## The mcp-gateway stand-in
 
-`mcp-gateway` is service code outside this repo and does not exist yet. `deploy-stub.sh` runs an echo server on AKS in its place, so the APIM, VNet and AKS path can be tested:
+`mcp-gateway` is service code outside this repo and does not exist yet. `deploy-stub.sh` runs a stand-in on AKS: **Envoy** doing the gateway's first step (verify the server token), in front of an **echo server**:
 
 ```bash
 stacks/env/gateway/deploy-stub.sh dev apply
 stacks/env/gateway/deploy-stub.sh dev delete
 ```
 
-- It copies `echo-server:0.9.2` into the zone registry on first use.
+- Envoy checks Entra's signature, issuer, expiry, audience (mcp-gateway API), `azp` (platform API), and `mcp.forward` with `MCP.Use` (user) or `MCP.Forward.All` (app); otherwise 401 or 403. It fetches Entra's keys before it accepts traffic.
+- Envoy removes the token, then passes `x-token-aud`, `x-token-azp`, `x-token-oid`, `x-token-scp`, `x-token-roles` to the echo server so tests can see what was verified. Envoy sends list claims (`roles`) as base64-encoded JSON.
+- It copies `echo-server:0.9.2` and `envoy:v1.39.6` into the zone registry on first use.
 - It runs with **no Azure identity and no Kubernetes token**, non-root, read-only, with the echo server's file, environment and host features off.
-- Internal load balancer at the address in `mcp_servers.echo`; a network policy admits only the APIM subnet.
+- Internal load balancer at the address in `mcp_servers.echo`; a network policy admits only the APIM subnet, and only Envoy's port.
+- The record, policy, credential, call and inspect steps of the diagram belong to the real mcp-gateway service.
 - AKS creates a second load balancer for it, about USD 0.60 a day; delete the stand-in when not testing.
 
 ## Try it
@@ -49,9 +62,8 @@ TOKEN=$(az account get-access-token --scope api://aiplat-platform-api-dev/llm.in
 curl -s -X POST "$URL/ai/llm/v1/chat/completions" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"model":"gpt-5-mini","messages":[{"role":"user","content":"Say hello in five words."}],"max_completion_tokens":200}' | jq '.choices[0].message.content, .usage'
 
-# MCP: the stand-in echoes the request with the x-aiplat-* headers and no Authorization header
-curl -s -X POST "$URL/ai/mcp/echo/mcp" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq '{headers: .request.headers, body: .request.body}'
+# MCP: every check of the diagram's token path, with your user token
+stacks/env/gateway/test-mcp.sh dev
 
 # Kill switch: 503 for everyone while on (takes up to 30 seconds either way)
 az apim nv update -g rg-aiplat-dev-eus --service-name apim-aiplat-dev-eus --named-value-id kill-switch-global --value true -o none
@@ -63,4 +75,9 @@ az apim nv update -g rg-aiplat-dev-eus --service-name apim-aiplat-dev-eus --name
 | 403 `does not grant ...` | Token lacks the scope or app role for that path |
 | 500 `PermissionDenied` from the model | APIM's role assignment has not propagated yet |
 | 500 or 504 on MCP | Stand-in not deployed, or AKS stopped |
+| MCP 403 `not assigned to use MCP servers` | User lacks `MCP.Use` on the mcp-gateway API (`identity`); takes up to 5 minutes to apply because server tokens are cached |
+| MCP 403 with `entraCode` 70021 or 700213 | Federated credential missing or not matching APIM's identity; apply `gateway` again |
+| MCP 502 `Could not obtain a token` | Entra unreachable from APIM |
+| MCP 401 from the stand-in | Envoy could not verify the server token: wrong audience or issuer in the stand-in; run `deploy-stub.sh` again after `identity` changes |
+| MCP 429 | More than `mcp_calls_per_minute` calls in a minute from one caller |
 | No audit records | Event Hubs does not admit the APIM subnet (`data`), or the role has not propagated |
