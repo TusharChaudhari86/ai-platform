@@ -1,0 +1,14 @@
+# One file per application (plan D2). A pull request adding or changing a file
+# is the onboarding request; applying the onboarding stack grants what it asks for.
+name: aiplat-sample-app-dev
+owner: platform-owner@example.net
+description: Test application that proves the onboarding path in DEV.
+
+# DEV fixture: the platform registers this app itself. Real applications bring
+# their own Entra registration and set client_id instead.
+create_registration: true
+
+# What the app may call.
+llm: true
+mcp_servers:
+  - echo

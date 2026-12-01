@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Runs Terraform for one stack against one target, always with that target's
+# own state, so a stack can never read or write another stack's state.
+#
+#   ./tf <target> <stack> <command> [terraform args]
+#
+#   target   a zone (nonprod, prod) for stacks/zone/*, or an environment
+#            (dev, uat, prod) for stacks/env/*
+#   stack    folder name under stacks/zone or stacks/env
+#   command  plan           plan and save it
+#            apply          apply the saved plan (and only that)
+#            destroy        destroy the stack; asks you to type <target>/<stack>
+#            output [...]   terraform output
+#            validate|test  static checks, no Azure access
+#            migrate-state  move a stack that ran with --local into the remote backend
+#            state|show|import|force-unlock|untaint ...   passed to terraform
+#
+#   --local  (before the command) keep state on this machine; only for a zone's
+#            bootstrap stack, before its state account exists.
+#
+# Examples:
+#   ./tf nonprod shared plan
+#   ./tf dev aks apply
+#   ./tf dev gateway output -json stub
+set -euo pipefail
+
+INFRA="$(cd "$(dirname "$0")" && pwd)"
+ENVS="$INFRA/environments"
+
+die() { echo "tf: $*" >&2; exit 1; }
+usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+[[ $# -ge 3 ]] || usage
+TARGET="$1"; STACK="$2"; shift 2
+LOCAL=0
+if [[ "$1" == "--local" ]]; then LOCAL=1; shift; fi
+[[ $# -ge 1 ]] || usage
+CMD="$1"; shift
+
+# --- Which scope is the stack, and does the target match it? ----------------------
+if [[ -d "$INFRA/stacks/zone/$STACK" ]]; then
+  SCOPE=zone
+elif [[ -d "$INFRA/stacks/env/$STACK" ]]; then
+  SCOPE=env
+else
+  die "no stack '$STACK' (have: $(cd "$INFRA/stacks" && ls zone env | grep -v ':' | xargs))"
+fi
+STACK_DIR="$INFRA/stacks/$SCOPE/$STACK"
+
+VAR_FILES=()
+if [[ "$SCOPE" == zone ]]; then
+  [[ -f "$ENVS/$TARGET/zone.tfvars" ]] || die "'$STACK' is a zone stack, but '$TARGET' is not a zone (no environments/$TARGET/zone.tfvars)"
+  ZONE="$TARGET"
+else
+  [[ -f "$ENVS/$TARGET/env.tfvars" ]] || die "'$STACK' is an environment stack, but '$TARGET' is not an environment (no environments/$TARGET/env.tfvars)"
+  ZONE=""
+  for f in "$ENVS"/*/zone.tfvars; do
+    if grep -E '^[[:space:]]*environments[[:space:]]*=' "$f" | grep -q "\"$TARGET\""; then
+      ZONE="$(basename "$(dirname "$f")")"
+      break
+    fi
+  done
+  [[ -n "$ZONE" ]] || die "no zone lists environment '$TARGET' in its zone.tfvars (environments = [...])"
+fi
+VAR_FILES+=("-var-file=$ENVS/$ZONE/zone.tfvars")
+[[ "$SCOPE" == env ]] && VAR_FILES+=("-var-file=$ENVS/$TARGET/env.tfvars")
+[[ -f "$ENVS/$TARGET/$STACK.tfvars" ]] && VAR_FILES+=("-var-file=$ENVS/$TARGET/$STACK.tfvars")
+
+KEY="$TARGET/$STACK.tfstate"
+BACKEND="$ENVS/$ZONE/backend.hcl"
+[[ -f "$BACKEND" ]] || die "missing $BACKEND"
+
+# --- Static checks need no state ---------------------------------------------------
+if [[ "$CMD" == validate || "$CMD" == test ]]; then
+  exec "$INFRA/scripts/check.sh" "$CMD" "stacks/$SCOPE/$STACK"
+fi
+
+# --- One data dir per target and stack ----------------------------------------------
+export TF_DATA_DIR="$INFRA/.tfdata/state/$TARGET/$STACK"
+export TF_PLUGIN_CACHE_DIR="$INFRA/.tfdata/plugin-cache"
+export TF_IN_AUTOMATION=1
+mkdir -p "$TF_DATA_DIR" "$TF_PLUGIN_CACHE_DIR"
+PLAN="$TF_DATA_DIR/tfplan"
+OVERRIDE="$STACK_DIR/backend_override.tf"
+cd "$STACK_DIR"
+
+init_remote() {
+  terraform init -reconfigure -input=false -no-color \
+    -backend-config="$BACKEND" -backend-config="key=$KEY" >"$TF_DATA_DIR/init.log" 2>&1 \
+    || { cat "$TF_DATA_DIR/init.log" >&2; die "init failed for $KEY"; }
+  local recorded
+  recorded="$(jq -r '.backend.config.key' "$TF_DATA_DIR/terraform.tfstate")"
+  [[ "$recorded" == "$KEY" ]] || die "state key is '$recorded', expected '$KEY'"
+}
+
+init_local() {
+  [[ "$SCOPE" == zone && "$STACK" == bootstrap ]] || die "--local is only for a zone's bootstrap stack"
+  printf 'terraform {\n  backend "local" {\n    path = "%s/local.tfstate"\n  }\n}\n' "$TF_DATA_DIR" >"$OVERRIDE"
+  terraform init -reconfigure -input=false -no-color >"$TF_DATA_DIR/init.log" 2>&1 \
+    || { cat "$TF_DATA_DIR/init.log" >&2; die "local init failed"; }
+}
+
+if [[ "$CMD" == migrate-state ]]; then
+  [[ -f "$OVERRIDE" ]] || die "$TARGET/$STACK is not in local-state mode"
+  rm -f "$OVERRIDE"
+  terraform init -migrate-state -force-copy -input=false -no-color \
+    -backend-config="$BACKEND" -backend-config="key=$KEY"
+  echo "tf: state of $TARGET/$STACK is now $KEY; local copy kept at $TF_DATA_DIR/local.tfstate"
+  exit 0
+fi
+
+if [[ "$LOCAL" == 1 ]]; then
+  init_local
+  echo "tf: $TARGET/$STACK using LOCAL state ($TF_DATA_DIR/local.tfstate)" >&2
+else
+  [[ ! -f "$OVERRIDE" ]] || die "$TARGET/$STACK is still in local-state mode; run: ./tf $TARGET $STACK migrate-state (or pass --local)"
+  init_remote
+  [[ "$CMD" == output ]] || echo "tf: $TARGET/$STACK using state $KEY" >&2
+fi
+
+case "$CMD" in
+  plan)
+    terraform plan -input=false "${VAR_FILES[@]}" -out="$PLAN" "$@"
+    ;;
+  apply)
+    [[ -f "$PLAN" ]] || die "no saved plan for $TARGET/$STACK; run plan first"
+    terraform apply -input=false "$PLAN"
+    rm -f "$PLAN"
+    ;;
+  destroy)
+    if [[ "${TF_CONFIRM_DESTROY:-}" != "$TARGET/$STACK" ]]; then
+      read -r -p "Type $TARGET/$STACK to destroy it: " answer
+      [[ "$answer" == "$TARGET/$STACK" ]] || die "not confirmed"
+    fi
+    terraform destroy -input=false -auto-approve "${VAR_FILES[@]}" "$@"
+    ;;
+  output)
+    terraform output "$@"
+    ;;
+  import)
+    terraform import -input=false "${VAR_FILES[@]}" "$@"
+    ;;
+  state | show | force-unlock | untaint | providers)
+    terraform "$CMD" "$@"
+    ;;
+  *)
+    die "unknown command '$CMD'"
+    ;;
+esac

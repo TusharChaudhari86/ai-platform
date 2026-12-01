@@ -1,0 +1,1 @@
+../../_common/provider_azurerm.tf

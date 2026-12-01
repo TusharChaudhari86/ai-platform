@@ -1,0 +1,25 @@
+# Checks that run before every commit. No Azure access is needed.
+# Set up once:  pre-commit install
+# Run on all:   pre-commit run --all-files
+repos:
+  - repo: local
+    hooks:
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: infra/scripts/check.sh fmt
+        language: system
+        files: ^infra/.*\.(tf|tfvars|tftest\.hcl)$
+        pass_filenames: false
+
+      - id: terraform-validate-lint-test
+        name: terraform validate, tflint, terraform test (affected modules and stacks)
+        entry: infra/scripts/pre-commit-check.sh
+        language: system
+        files: ^infra/(modules|stacks)/
+        require_serial: true
+
+      - id: no-placeholder-values
+        name: no placeholder values in tfvars
+        entry: '(example\.(com|org)|changeme|<[a-z-]+>|xxx)'
+        language: pygrep
+        files: ^infra/environments/.*\.(tfvars|hcl|yaml)$

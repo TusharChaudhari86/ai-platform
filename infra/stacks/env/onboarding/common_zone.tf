@@ -1,0 +1,1 @@
+../../_common/zone_variables.tf

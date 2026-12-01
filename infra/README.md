@@ -1,52 +1,117 @@
 # infra
 
-Terraform for the AI platform, built one stage at a time for DEV and reusable for UAT and production. The design is in [../plans/ai_platform_plan.md](../plans/ai_platform_plan.md) (revision 4.0).
+Terraform for the AI platform. The design is in [../plans/ai_platform_plan.md](../plans/ai_platform_plan.md).
 
 ```text
-modules/naming/          every name, from environment and location
-onboarding/<env>/        one YAML manifest per onboarded application (stage 16)
-scripts/                 update-my-ip.sh
-stages/NN-<name>/        one Terraform root and state per stage
-env/dev/                 DEV values: common.tfvars, backend.hcl, per-stage tfvars
+modules/                 reusable building blocks; no provider or backend configuration
+stacks/
+  zone/                  deployed once per zone (nonprod, prod)
+    bootstrap/  shared/
+  env/                   deployed once per environment (dev, uat, prod)
+    foundation/  data/  apim/  aks/  identity/  gateway/  onboarding/
+  _common/               files linked into every stack: variables, providers, backend
+environments/
+  nonprod/               zone values: backend.hcl, zone.tfvars, <stack>.tfvars
+  dev/                   environment values: env.tfvars, <stack>.tfvars, onboarding/*.yaml
+tf                       wrapper: ./tf <target> <stack> <command>
+scripts/                 check.sh, update-my-ip.sh, pre-commit-check.sh
 ```
 
-Every stage folder has a README with what it creates, its cost, test, plan, apply and check commands.
+## How it fits together
 
-| Stage | Status |
-|---|---|
-| [01-foundation](stages/01-foundation): resource groups and state storage | Applied in DEV, state in Azure |
-| [02-network](stages/02-network): VNet, subnets, NSGs | Applied in DEV |
-| [03-observability](stages/03-observability): Log Analytics, App Insights | Applied in DEV |
-| [04-registry](stages/04-registry): container registry | Applied in DEV |
-| [05-key-vault](stages/05-key-vault): Key Vault | Applied in DEV |
-| [06-audit](stages/06-audit): Event Hubs, evidence storage | Applied in DEV |
-| [07-models](stages/07-models): Azure OpenAI | Applied in DEV |
-| [08-apim](stages/08-apim): API Management | Applied in DEV |
-| [09-aks](stages/09-aks): AKS cluster | Applied in DEV |
-| [10-private-access](stages/10-private-access): private access | DEV uses service endpoints in stages 2, 5, 6, 7 instead; applied |
-| [11-entra](stages/11-entra): platform API registration | Applied in DEV |
-| [12-identities](stages/12-identities): identities, rights, immutability | Applied in DEV |
-| [13-apim-llm](stages/13-apim-llm): APIM LLM API | Applied in DEV; end-to-end call works |
-| [14-apim-mcp](stages/14-apim-mcp): APIM MCP API | Applied in DEV with an echo stand-in for mcp-gateway |
-| [15-monitoring](stages/15-monitoring): diagnostics, alerts, budget | Applied in DEV |
-| [16-onboarding](stages/16-onboarding): app manifests | Applied in DEV; sample app calls both paths |
+- **Modules** hold the resources and their security defaults. They take names and IDs as inputs and are tested on their own.
+- **Stacks** are the deployable units: module calls, name lookups and role-assignment glue. The same stack code serves every environment.
+- **Environments** are values only. Adding an environment adds a folder of `.tfvars`, no code.
+- **Zone and environment are separate scopes.** A zone (`nonprod`, `prod`) holds what its environments share: state, log workspace, registry, alert mailbox, budget. Everything else belongs to one environment, including its own APIM.
+- **One state per target and stack**: `nonprod/shared.tfstate`, `dev/aks.tfstate`, and so on, in the zone's state account.
+- **Stacks find each other's resources by name**, through `modules/naming` (Microsoft CAF: `<type>-<workload>[-<role>]-<env or zone>-<region>`). No stack reads another stack's state.
+- **Each stack owns the diagnostics and alerts of its own resources.**
 
-Run `init` **inside** the stage folder, with that stage's own key. Running a later stage's `init` from the wrong folder points the folder at another stage's state, and the next apply there would delete that stage's resources. Check before planning:
+## Stacks, in apply order
+
+| # | Stack | Scope | Holds |
+|---|---|---|---|
+| 1 | [bootstrap](stacks/zone/bootstrap) | zone | Shared resource group, state storage account |
+| 2 | [shared](stacks/zone/shared) | zone | Log Analytics, container registry, action group, budget |
+| 3 | [foundation](stacks/env/foundation) | env | Resource group, VNet, subnets, NSGs, Application Insights |
+| 4 | [data](stacks/env/data) | env | Key Vault, Event Hubs, evidence storage, Azure OpenAI |
+| 5 | [apim](stacks/env/apim) | env | API Management instance (about 45 minutes) |
+| 6 | [aks](stacks/env/aks) | env | AKS cluster, mcp-gateway workload identity |
+| 7 | [identity](stacks/env/identity) | env | Entra platform API and developer-tools client |
+| 8 | [gateway](stacks/env/gateway) | env | Kill switch, LLM API, MCP APIs, APIM's rights |
+| 9 | [onboarding](stacks/env/onboarding) | env | Application manifests and their grants |
+
+`apim` needs only `foundation`, so it can create while `data` and `aks` are applied.
+
+## The wrapper
+
+Always use `./tf`, never `terraform` directly in a stack folder (a stack has no backend settings of its own, on purpose).
 
 ```bash
-# must be dev/<this folder>.tfstate
-jq -r .backend.config.key .terraform/terraform.tfstate
+./tf <target> <stack> <command>
+
+./tf nonprod shared plan         # zone stack: target is a zone
+./tf dev aks plan                # environment stack: target is an environment
+./tf dev aks apply               # applies the plan just saved, and only that
+./tf dev gateway output
+./tf dev aks destroy             # asks you to type dev/aks
 ```
 
-Every stage after the first is applied the same way:
+What it guarantees:
+- The state key is always `<target>/<stack>.tfstate`, with a separate working directory per target and stack, so one stack can never read or write another's state.
+- A zone stack refuses an environment target, and the reverse.
+- Var files are layered: `environments/<zone>/zone.tfvars`, then `environments/<env>/env.tfvars`, then `environments/<target>/<stack>.tfvars`.
+
+## Deploy an environment from nothing
 
 ```bash
-cd stages/NN-<name>
-terraform init -backend-config=../../env/dev/backend.hcl -backend-config="key=dev/NN-<name>.tfstate"
-terraform plan -var-file=../../env/dev/common.tfvars -out=tfplan
-terraform apply tfplan
+az login --tenant <tenant>
+az account set --subscription <subscription>
+
+# zone, once
+./tf nonprod bootstrap --local plan && ./tf nonprod bootstrap --local apply
+./tf nonprod bootstrap migrate-state
+./tf nonprod shared plan && ./tf nonprod shared apply
+
+# environment
+for stack in foundation data apim aks identity gateway onboarding; do
+  ./tf dev $stack plan && ./tf dev $stack apply || break
+done
+stacks/env/gateway/deploy-stub.sh dev apply
+stacks/env/onboarding/test-app.sh dev
 ```
 
-If Terraform returns `403 AuthorizationFailure`, your public IP changed: run `scripts/update-my-ip.sh`, then re-apply the stages it lists.
+Read each plan before applying it. Resource providers are registered once per subscription with `az provider register`; each stack's README lists the ones it needs.
 
-Tools: Terraform 1.9 or later (1.17.2 tested), Azure CLI, azurerm `~> 5.15`. Every stage has `terraform test` with a mocked provider, runnable without Azure.
+## Add an environment
+
+1. Create `environments/<env>/env.tfvars` with `environment = "<env>"`, and add `<env>` to `environments` in its zone's `zone.tfvars`.
+2. Copy `environments/dev/*.tfvars` and set that environment's values (address range, sizes, tiers). The code defaults are production-grade; DEV's files set the cheap values.
+3. Add `environments/<env>/onboarding/` with the application manifests.
+4. Run the environment stacks in order with `./tf <env> <stack> ...`.
+
+A new zone (production) additionally needs `environments/<zone>/zone.tfvars`, `backend.hcl` and `shared.tfvars`, and the two zone stacks first. Production also needs private endpoints, which are not built yet: DEV uses service endpoints.
+
+## Add a module or a stack
+
+- **Module:** `modules/<name>/` with `versions.tf` (minimum provider versions, no provider block), `variables.tf` (descriptions and validations), `main.tf`, `outputs.tf`, `tests/<name>.tftest.hcl` (mocked provider) and a README. Take names and IDs as inputs; do not call `naming` from a module.
+- **Stack:** `stacks/<scope>/<name>/` with links to `stacks/_common` (backend, common variables, provider, versions), then `variables.tf`, `main.tf`, `outputs.tf`, tests and a README. Call `naming` once and pass names into modules.
+
+## Checks
+
+No Azure access needed:
+
+```bash
+scripts/check.sh all                      # fmt, validate, tflint, tests for every module and stack
+scripts/check.sh test modules/key_vault   # one folder
+pre-commit install                        # once: run the checks before every commit
+pre-commit run --all-files
+```
+
+Tests use `terraform test` with mocked providers. Module tests cover behaviour and validations; stack tests cover names, wiring and a second environment.
+
+## If your IP changes
+
+Terraform returns `403 AuthorizationFailure`, because the state account admits only `operator_ips`. Run `scripts/update-my-ip.sh`, then apply the stacks it lists.
+
+Tools: Terraform 1.11 or later (1.17.2 tested), Azure CLI, `jq`, tflint, pre-commit. Providers: azurerm `~> 5.15`, azuread `~> 3.10`.

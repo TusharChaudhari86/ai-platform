@@ -1,0 +1,51 @@
+# Stack: aks (environment)
+
+The environment's private AKS cluster (plan D3) and the workload identity of `mcp-gateway`, which is bound to this cluster.
+
+| Resource | Name in DEV | Notes |
+|---|---|---|
+| Managed identities | `id-aiplat-aks-dev-eus`, `id-aiplat-akskubelet-dev-eus` | Control plane (Network Contributor on the VNet) and nodes (AcrPull on the registry) |
+| AKS cluster | `aks-aiplat-dev-eus` | Kubernetes 1.36, Free tier, private API server, Entra and Azure RBAC only |
+| Node pool | `system` | 1 × `Standard_D2als_v6` (2 vCPU, 4 GB), scales to 2, 30 GB disk; runs workloads too in DEV |
+| Node resource group | `rg-aiplat-aksnodes-dev-eus` | Created and managed by AKS |
+| Managed identity | `id-aiplat-mcpgateway-dev-eus` | Federated to service account `mcp-gateway` in namespace `mcp-gateway` |
+| Its rights | — | Key Vault Secrets User; Event Hubs Data Sender on `evh-mcp-exchanges` only; Storage Blob Data Contributor on `outbox` only; Monitoring Metrics Publisher on App Insights |
+| Alert | `alert-aiplat-aksnodenotready-dev-eus` | A node NotReady for 15 minutes |
+
+Cost: about USD 77 a month while running (node 50, disk 5, load balancer and IP 22). Stop it when idle:
+
+```bash
+az aks stop  -g rg-aiplat-dev-eus --name aks-aiplat-dev-eus
+az aks start -g rg-aiplat-dev-eus --name aks-aiplat-dev-eus
+```
+
+The cluster must be running for `plan` and `apply` of this stack.
+
+DEV-only choices in `environments/dev/aks.tfvars`: Free tier, one pool, `run_command_enabled = true` (no VPN, so `kubectl` runs through `az aks command invoke`), Container Insights and control-plane logs off (they would use up the 100 MB daily log cap).
+
+Needs: `foundation`, `data` (the identity's rights point at its resources), `shared` (registry). Registered: `Microsoft.ContainerService`, `Microsoft.Compute`, feature `EncryptionAtHost`. Quota: 4 vCPUs of `standardDalv6Family`.
+
+## Deploy
+
+```bash
+# from infra/
+./tf dev aks test
+./tf dev aks plan
+./tf dev aks apply
+./tf dev aks output
+```
+
+`plan` saves the plan; `apply` applies only that saved plan.
+
+## Checks
+
+```bash
+az aks show -g rg-aiplat-dev-eus --name aks-aiplat-dev-eus --query "{version:currentKubernetesVersion, power:powerState.code, private:apiServerAccessProfile.enablePrivateCluster, azureRbac:aadProfile.enableAzureRbac}" -o jsonc
+az aks command invoke -g rg-aiplat-dev-eus --name aks-aiplat-dev-eus --command "kubectl get nodes -o wide"
+az identity federated-credential list -g rg-aiplat-dev-eus --identity-name id-aiplat-mcpgateway-dev-eus --query "[].subject" -o tsv
+```
+
+| Symptom | Cause |
+|---|---|
+| `ErrCode_InsufficientVCPUQuota` | No vCPU quota for the node's VM family |
+| `PrincipalNotFound` on a role assignment | A new identity has not reached Entra yet; plan and apply again |

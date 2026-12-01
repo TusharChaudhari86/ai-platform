@@ -20,6 +20,7 @@ locals {
     container_registry = "cr${local.w}${local.z}${local.r}${local.u}"
     log_analytics      = "log-${local.w}-${local.z}-${local.r}"
     action_group       = "ag-${local.w}-${local.z}-${local.r}"
+    action_group_short = "${local.w}-${substr(local.z, 0, 4)}" # shown in notifications, at most 12 characters
     budget             = "budget-${local.w}-${local.z}"
     diagnostic_setting = "diag-${local.w}-${local.z}-${local.r}"
     alert_format       = "alert-${local.w}-%s-${local.z}-${local.r}"

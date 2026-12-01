@@ -1,0 +1,46 @@
+# Stack: onboarding (environment)
+
+Onboards applications from manifests in Git (plan D2). Each YAML file in `environments/<env>/onboarding/` describes one application; this stack grants what it asks for as app roles on the platform API.
+
+```yaml
+name: team-app-name-dev          # lowercase letters, digits, hyphens
+owner: owner@your-organisation   # who answers for the app
+description: What the app does.
+client_id: <the app's Entra client ID>     # or create_registration: true for platform test fixtures
+llm: true                        # LLM.Invoke.All
+mcp_servers: [echo]              # MCP.Invoke.All when non-empty
+```
+
+Adding or changing a file is the onboarding request; removing it takes the access away on the next apply.
+
+DEV onboards `aiplat-sample-app-dev`, a fixture the platform registers itself.
+
+Needs: `identity`.
+
+## Deploy
+
+```bash
+# from infra/
+./tf dev onboarding test
+./tf dev onboarding plan
+./tf dev onboarding apply
+./tf dev onboarding output
+```
+
+`plan` saves the plan; `apply` applies only that saved plan.
+
+## Prove an app can use the platform
+
+```bash
+stacks/env/onboarding/test-app.sh dev
+```
+
+It creates a client secret that **expires after 1 day** and is piped straight into Key Vault (never printed, never in Terraform state), gets an app token, and calls both paths through APIM. Expected:
+
+```text
+   roles: LLM.Invoke.All MCP.Invoke.All
+   LLM: HTTP 200, answer: app ok
+   MCP echo: HTTP 200, caller seen by mcp-gateway: <the app's client ID>
+```
+
+The MCP call needs AKS running and the stand-in deployed (`gateway` stack). To block an app without removing it, add its client ID to the `kill-switch-blocklist` named value.

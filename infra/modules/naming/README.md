@@ -1,18 +1,26 @@
-# naming
+# Module: naming
 
-Computes every resource name from `environment`, `location` and `unique_suffix`. Creates nothing and needs no provider. Later stages use it to find earlier resources by name (plan D17).
+Every resource name and constructed resource ID, in Microsoft CAF form: `<type>-<workload>[-<role>]-<env or zone>-<region>`.
 
-| Input | Example | Effect |
-|---|---|---|
-| `environment` | `dev` | Environment group `rg-aiplat-dev-eus`; zone `nonprod` |
-| `location` | `eastus` | Region code `eus` |
-| `unique_suffix` | `acme` | Globally unique names such as `staiplatnonprodtfacme` |
+## What it guarantees
 
-DEV and UAT share the zone's shared group `rg-aiplat-nonprod-shared-eus`; production gets `rg-aiplat-prod-shared-eus` (plan D5, D16). Unknown regions and names over Azure's 24-character limit fail at plan time.
+- `zone` output: names of zone-scoped resources (shared group, state account, registry, workspace, action group, budget).
+- `env` output: names of environment-scoped resources; `null` when no `environment` is given, so a zone stack cannot reach environment names by mistake.
+- `ids` output: resource IDs built from the names, so stacks reference each other's resources without reading another state (plan D17).
+- Rejects an environment that does not belong to the zone, unknown regions, and storage or Key Vault names over 24 characters.
+- `unique_token` (empty by default) is appended to globally unique names only, for when a name is already taken.
 
-Names are added here as each stage needs them.
+Used by: every stack.
+
+## Inputs and outputs
+
+See `variables.tf` and `outputs.tf`; every variable has a description and, where a wrong value is possible, a validation.
+
+## Test
 
 ```bash
-# 6 passed
-terraform init && terraform test
+# from infra/
+scripts/check.sh test modules/naming
 ```
+
+Tests use a mocked provider: no Azure sign-in, nothing is created.
