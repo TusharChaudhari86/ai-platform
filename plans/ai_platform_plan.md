@@ -1,7 +1,7 @@
 # AI Platform | Terraform Plan
 
 **Revision:** 4.0 · DEV first, built in stages; supersedes 3.5 (kept on branch `feat/aks`)
-**Status:** Stages 1 to 9 applied in DEV; stage 10 (service endpoints in stages 2, 5, 6, 7) ready to apply. Each later stage is written after the previous one is applied and checked.
+**Status:** All 16 stages applied in DEV (stage 10 as service endpoints). LLM and MCP paths verified end to end with a user token and an onboarded app's token.
 **Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
 ## 1. Goal
@@ -81,7 +81,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 | 13 | `13-apim-llm` | APIM LLM API: token validation, tiers, token limits, managed identity to the model, audit logger, kill-switch named values |
 | 14 | `14-apim-mcp` | APIM MCP API, one per server; DEV tests it with an echo stand-in for `mcp-gateway` on AKS |
 | 15 | `15-monitoring` | Diagnostic settings and alerts |
-| 16 | `16-onboarding` | First app manifest and its Entra grants |
+| 16 | `16-onboarding` | App manifests in `infra/onboarding/<env>/` and their Entra grants; DEV onboards a test fixture app |
 
 Later, outside this revision: UAT (same stages, new variable files), Front Door (D9), Jenkins pipeline and pipeline identities, production.
 

@@ -4,11 +4,13 @@ Terraform for the AI platform, built one stage at a time for DEV and reusable fo
 
 ```text
 modules/naming/          every name, from environment and location
+onboarding/<env>/        one YAML manifest per onboarded application (stage 16)
+scripts/                 update-my-ip.sh
 stages/NN-<name>/        one Terraform root and state per stage
 env/dev/                 DEV values: common.tfvars, backend.hcl, per-stage tfvars
 ```
 
-Every stage folder has a README. Planned stages describe the intended design; their code is written after the previous stage is applied.
+Every stage folder has a README with what it creates, its cost, test, plan, apply and check commands.
 
 | Stage | Status |
 |---|---|
@@ -27,7 +29,7 @@ Every stage folder has a README. Planned stages describe the intended design; th
 | [13-apim-llm](stages/13-apim-llm): APIM LLM API | Applied in DEV; end-to-end call works |
 | [14-apim-mcp](stages/14-apim-mcp): APIM MCP API | Applied in DEV with an echo stand-in for mcp-gateway |
 | [15-monitoring](stages/15-monitoring): diagnostics, alerts, budget | Applied in DEV |
-| [16-onboarding](stages/16-onboarding): first app | Planned: README only |
+| [16-onboarding](stages/16-onboarding): app manifests | Applied in DEV; sample app calls both paths |
 
 Run `init` **inside** the stage folder, with that stage's own key. Running a later stage's `init` from the wrong folder points the folder at another stage's state, and the next apply there would delete that stage's resources. Check before planning:
 
