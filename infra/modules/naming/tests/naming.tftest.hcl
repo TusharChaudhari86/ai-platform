@@ -104,6 +104,20 @@ run "aks_names_are_per_environment" {
   }
 }
 
+run "entra_and_identity_names_carry_the_environment" {
+  command = plan
+
+  assert {
+    condition = (
+      output.names.platform_api == "aiplat-dev-platform-api" &&
+      output.names.platform_api_uri == "api://aiplat-dev-platform-api" &&
+      output.names.vdi_client == "aiplat-dev-vdi-client" &&
+      output.names.mcp_gateway_identity == "id-aiplat-dev-eus-mcp-gateway"
+    )
+    error_message = "Entra and identity names are wrong."
+  }
+}
+
 run "rejects_a_key_vault_name_over_24_characters" {
   command = plan
 

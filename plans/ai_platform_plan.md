@@ -34,7 +34,7 @@ Carried forward from revision 3.5 unless marked.
 | D12 | On a Varonis timeout, read tools fail open and write tools fail closed; unclassified tools count as write. |
 | D13 | Kill switch: two APIM named values (global flag, list of client IDs and server names). |
 | D14 | One path per MCP server: `/ai/mcp/<server>`. |
-| D15 | User tokens carry permissions in `scp`, app tokens in `roles`. |
+| D15 | User tokens carry permissions in `scp` (`llm.invoke`, `mcp.invoke`), app tokens in `roles` (`LLM.Invoke.All`, `MCP.Invoke.All`). |
 | D16 | **New.** Two resource groups per zone and region: one for the environment's own resources, one for resources shared across the zone's environments. |
 | D17 | **New.** Every stage is its own Terraform root and state. Later stages find earlier resources by name, not by reading another state. |
 | D18 | **New.** Each resource is first provisioned with secure defaults and no consumers (phase B), then connected and configured (phase C). A resource is never reachable before its access rules exist. |
@@ -124,7 +124,7 @@ Production later adds `env/prod/` and runs the same folders.
 | Stage 7 | Decided for DEV: `gpt-5-mini` `2025-08-07`, GlobalStandard, capacity 1 (no quota for `gpt-5.4-nano`) |
 | Stage 8 | Decided for DEV: Developer in the VNet, External mode |
 | Stage 9 | Decided for DEV: Kubernetes 1.36; you get Cluster Admin directly instead of through a group |
-| Stage 11 | Whether user consent is blocked in the tenant; groups for platform users |
+| Stage 11 | Decided for DEV: user consent allowed for low-risk apps (tenant default); admin consent granted to the VDI client; you are assigned directly, no groups |
 
 ## 8. Open from revision 3.5
 

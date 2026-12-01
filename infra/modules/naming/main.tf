@@ -52,6 +52,14 @@ locals {
     aks_node_rg          = "rg-${local.p}-${var.environment}-${local.rc}-aks-nodes"
     aks_identity         = "id-${local.p}-${var.environment}-${local.rc}-aks"
     aks_kubelet_identity = "id-${local.p}-${var.environment}-${local.rc}-aks-kubelet"
+
+    # Stage 11: Entra objects are tenant-wide; the environment is in the name.
+    platform_api     = "${local.p}-${var.environment}-platform-api"
+    platform_api_uri = "api://${local.p}-${var.environment}-platform-api"
+    vdi_client       = "${local.p}-${var.environment}-vdi-client"
+
+    # Stage 12: workload identity for mcp-gateway.
+    mcp_gateway_identity = "id-${local.p}-${var.environment}-${local.rc}-mcp-gateway"
   }
 
   # Subnet keys used by every stage that looks a subnet up.
