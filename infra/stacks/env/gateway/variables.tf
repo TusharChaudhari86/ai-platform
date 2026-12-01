@@ -13,3 +13,9 @@ variable "mcp_servers" {
   }))
   default = {}
 }
+
+variable "mcp_calls_per_minute" {
+  description = "MCP calls each caller (app and user) may make per minute through APIM."
+  type        = number
+  default     = 60
+}

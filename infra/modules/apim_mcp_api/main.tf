@@ -1,5 +1,7 @@
 # MCP path: one APIM API per MCP server (plan D14), each sent to mcp-gateway,
 # which captures every exchange, checks policy and calls the server (D7, D8).
+# The caller's token ends at APIM; mcp-gateway gets a server token for its own
+# Entra API, obtained by APIM without a secret.
 locals {
   # Every server gets POST and GET on any path below its API.
   operations = merge([
@@ -60,5 +62,11 @@ resource "azurerm_api_management_api_policy" "mcp" {
     backend_id            = azurerm_api_management_backend.mcp[each.key].name
     kill_switch_global    = var.kill_switch.global
     kill_switch_blocklist = var.kill_switch.blocklist
+    calls_per_minute      = var.calls_per_minute
+
+    forwarder_client_id               = var.token_exchange.forwarder_client_id
+    token_exchange_identity_client_id = var.token_exchange.identity_client_id
+    gateway_identifier_uri            = var.token_exchange.gateway_identifier_uri
+    user_role                         = var.token_exchange.user_role
   })
 }

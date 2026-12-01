@@ -9,6 +9,11 @@ variables {
   audience_client_id  = "00000000-0000-0000-0000-0000000000c1"
   audience_uri        = "api://aiplat-platform-api-dev"
   kill_switch         = { global = "kill-switch-global", blocklist = "kill-switch-blocklist" }
+  token_exchange = {
+    forwarder_client_id    = "00000000-0000-0000-0000-0000000000c1"
+    identity_client_id     = "00000000-0000-0000-0000-0000000000f1"
+    gateway_identifier_uri = "api://aiplat-mcp-gateway-dev"
+  }
   servers = {
     echo   = { backend_url = "http://10.20.0.250" }
     github = { backend_url = "http://10.20.0.251" }
@@ -30,18 +35,98 @@ run "one_api_per_server_under_ai_mcp" {
   }
 }
 
-run "policy_admits_only_mcp_callers_and_strips_their_token" {
+run "policy_checks_the_front_token_before_anything_else" {
   command = plan
 
   assert {
     condition = (
-      can(regex("(?s){{kill-switch-global}}.*<validate-azure-ad-token.*mcp\\.invoke.*MCP\\.Invoke\\.All.*{{kill-switch-blocklist}}", azurerm_api_management_api_policy.mcp["echo"].xml_content)) &&
+      can(regex("(?s){{kill-switch-global}}.*<validate-azure-ad-token.*mcp\\.invoke.*MCP\\.Invoke\\.All.*{{kill-switch-blocklist}}.*<rate-limit-by-key.*<authentication-managed-identity", azurerm_api_management_api_policy.mcp["echo"].xml_content)) &&
       strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "blocked.Contains(&quot;echo&quot;)") &&
-      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<set-header name=\"Authorization\" exists-action=\"delete\" />") &&
-      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "x-aiplat-caller-id")
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<rate-limit-by-key calls=\"60\" renewal-period=\"60\"")
     )
-    error_message = "Kill switch, token, mcp permission, block list by caller or server; caller passed as headers, token removed."
+    error_message = "Kill switch, front token, mcp permission, block list by caller or server, then the per-caller rate limit, all before the token exchange (diagram step 3)."
   }
+}
+
+run "policy_exchanges_the_front_token_without_a_secret" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<authentication-managed-identity resource=\"api://AzureADTokenExchange\" client-id=\"00000000-0000-0000-0000-0000000000f1\"") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000002/oauth2/v2.0/token") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "on_behalf_of") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "client_credentials") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "00000000-0000-0000-0000-0000000000c1") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "api://aiplat-mcp-gateway-dev/.default") &&
+      !strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "client_secret")
+    )
+    error_message = "APIM signs the exchange with its managed identity as the platform API: on-behalf-of for users, client credentials for apps, server token for the gateway API (diagram step 4)."
+  }
+}
+
+run "policy_fails_closed_without_a_server_token" {
+  command = plan
+
+  assert {
+    condition = (
+      can(regex("(?s)<send-request.*<set-status code=\"502\".*<set-status code=\"403\".*AsJwt\\(\\).*MCP\\.Use.*<set-status code=\"403\".*<cache-store-value.*Bearer \" \\+ \\(string\\)context\\.Variables\\[\"serverToken\"\\]", azurerm_api_management_api_policy.mcp["echo"].xml_content))
+    )
+    error_message = "Entra unreachable: 502; exchange refused: 403; user's server token without MCP.Use (not assigned): 403, never cached; only then is the server token set (diagram step 5)."
+  }
+}
+
+run "policy_forwards_only_the_server_token_and_streams" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<set-header name=\"x-client-app\" exists-action=\"override\">") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<set-header name=\"x-correlation-id\" exists-action=\"override\">") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<set-header name=\"x-aiplat-caller-id\" exists-action=\"delete\" />") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<set-header name=\"x-token-oid\" exists-action=\"delete\" />") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<forward-request timeout=\"240\" buffer-response=\"false\" />")
+    )
+    error_message = "Server token, caller app and correlation ID to the gateway (diagram step 6); spoofable headers removed; results streamed (step 14)."
+  }
+}
+
+run "calls_per_minute_is_applied" {
+  command = plan
+
+  variables {
+    calls_per_minute = 30
+  }
+
+  assert {
+    condition     = strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<rate-limit-by-key calls=\"30\"")
+    error_message = "The rate limit comes from calls_per_minute."
+  }
+}
+
+run "rejects_a_zero_rate_limit" {
+  command = plan
+
+  variables {
+    calls_per_minute = 0
+  }
+
+  expect_failures = [var.calls_per_minute]
+}
+
+run "rejects_a_bad_gateway_uri" {
+  command = plan
+
+  variables {
+    token_exchange = {
+      forwarder_client_id    = "00000000-0000-0000-0000-0000000000c1"
+      identity_client_id     = "00000000-0000-0000-0000-0000000000f1"
+      gateway_identifier_uri = "https://gateway.example"
+    }
+  }
+
+  expect_failures = [var.token_exchange]
 }
 
 run "rejects_a_bad_server_name" {

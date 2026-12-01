@@ -1,19 +1,29 @@
 <!--
-  MCP path for server "${server}" (plans D8, D13, D14, D15). APIM only admits;
-  mcp-gateway captures every exchange (D7), checks policy and calls the server.
+  MCP path for server "${server}" (sequence diagram, plans D7, D8, D13, D14, D15).
+  The caller's front token ends here; mcp-gateway receives only a server token.
   1. kill switch, before anything else
-  2. Entra token for the platform API; users need scp mcp.invoke, apps roles MCP.Invoke.All
+  2. front token for the platform API; users need scp mcp.invoke, apps roles MCP.Invoke.All
   3. block list: caller client ID or this server's name
-  4. pass the verified caller to mcp-gateway in headers; drop the caller's token
+  4. rate limit per caller app and user
+  5. server token for mcp-gateway, signed with APIM's managed identity as the
+     platform API (no secret): on-behalf-of for users, client credentials for
+     apps (on-behalf-of works only for user tokens). Cached for at most 5 minutes.
+  6. fail closed: Entra unreachable 502, exchange refused 403; a user's server
+     token without the ${user_role} role (user not assigned) 403, never cached;
+     nothing is forwarded without a server token
+  7. forward server token, calling app, correlation ID; drop spoofable headers
+  8. stream the result back unbuffered
 -->
 <policies>
   <inbound>
     <base />
+    <set-variable name="correlationId" value="@(context.RequestId.ToString())" />
     <choose>
       <when condition="@(&quot;{{${kill_switch_global}}}&quot;.Equals(&quot;true&quot;, StringComparison.OrdinalIgnoreCase))">
         <return-response>
           <set-status code="503" reason="Service Unavailable" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
           <set-body>{"error":"The AI platform is switched off."}</set-body>
         </return-response>
       </when>
@@ -25,11 +35,15 @@
       </audiences>
     </validate-azure-ad-token>
     <set-variable name="callerId" value="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; return jwt.Claims.GetValueOrDefault(&quot;azp&quot;, jwt.Claims.GetValueOrDefault(&quot;appid&quot;, &quot;unknown&quot;)); }" />
+    <set-variable name="userId" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;oid&quot;, &quot;&quot;))" />
+    <!-- User tokens carry delegated scopes; app tokens carry roles only. -->
+    <set-variable name="isUser" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.ContainsKey(&quot;scp&quot;))" />
     <choose>
       <when condition="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; var scp = jwt.Claims.GetValueOrDefault(&quot;scp&quot;, &quot;&quot;).Split(' '); var roles = jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(','); return !(scp.Contains(&quot;mcp.invoke&quot;) || roles.Contains(&quot;MCP.Invoke.All&quot;)); }">
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
           <set-body>{"error":"The token does not grant mcp.invoke or MCP.Invoke.All."}</set-body>
         </return-response>
       </when>
@@ -37,29 +51,120 @@
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
           <set-body>{"error":"This caller or MCP server is blocked on the AI platform."}</set-body>
         </return-response>
       </when>
     </choose>
-    <set-header name="x-aiplat-caller-id" exists-action="override">
+    <rate-limit-by-key calls="${calls_per_minute}" renewal-period="60" counter-key="@((string)context.Variables[&quot;callerId&quot;] + &quot;|&quot; + (string)context.Variables[&quot;userId&quot;])" />
+    <!-- Server token: one per front token for users, one shared for apps. -->
+    <set-variable name="serverTokenKey" value="@((bool)context.Variables[&quot;isUser&quot;] ? &quot;mcp-obo-&quot; + ((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;uti&quot;, (string)context.Variables[&quot;correlationId&quot;]) : &quot;mcp-app&quot;)" />
+    <cache-lookup-value key="@((string)context.Variables[&quot;serverTokenKey&quot;])" variable-name="serverToken" />
+    <choose>
+      <when condition="@(!context.Variables.ContainsKey(&quot;serverToken&quot;))">
+        <authentication-managed-identity resource="api://AzureADTokenExchange" client-id="${token_exchange_identity_client_id}" output-token-variable-name="assertion" ignore-error="false" />
+        <send-request mode="new" response-variable-name="tokenResponse" timeout="20" ignore-error="true">
+          <set-url>https://login.microsoftonline.com/${tenant_id}/oauth2/v2.0/token</set-url>
+          <set-method>POST</set-method>
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/x-www-form-urlencoded</value>
+          </set-header>
+          <set-body>@{
+            var form = new Dictionary&lt;string, string&gt; {
+              { "client_id", "${forwarder_client_id}" },
+              { "client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" },
+              { "client_assertion", (string)context.Variables["assertion"] },
+              { "scope", "${gateway_identifier_uri}/.default" }
+            };
+            if ((bool)context.Variables["isUser"]) {
+              form["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+              form["requested_token_use"] = "on_behalf_of";
+              form["assertion"] = context.Request.Headers.GetValueOrDefault("Authorization", "").Split(' ').Last();
+            } else {
+              form["grant_type"] = "client_credentials";
+            }
+            return string.Join("&amp;", form.Select(kv =&gt; kv.Key + "=" + System.Net.WebUtility.UrlEncode(kv.Value)));
+          }</set-body>
+        </send-request>
+        <choose>
+          <when condition="@(context.Variables[&quot;tokenResponse&quot;] == null || ((IResponse)context.Variables[&quot;tokenResponse&quot;]).StatusCode &gt;= 500)">
+            <return-response>
+              <set-status code="502" reason="Bad Gateway" />
+              <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+              <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
+              <set-body>{"error":"Could not obtain a token for mcp-gateway."}</set-body>
+            </return-response>
+          </when>
+          <when condition="@(((IResponse)context.Variables[&quot;tokenResponse&quot;]).StatusCode != 200)">
+            <return-response>
+              <set-status code="403" reason="Forbidden" />
+              <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+              <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
+              <!-- Entra's error code only (for example 501051: not assigned); never its message. -->
+              <set-body>@{
+                var code = "";
+                try { code = ((IResponse)context.Variables["tokenResponse"]).Body.As&lt;JObject&gt;()["error_codes"][0].ToString(); } catch { }
+                return new JObject(
+                  new JProperty("error", "You are not allowed to reach MCP servers."),
+                  new JProperty("entraCode", code)
+                ).ToString(Newtonsoft.Json.Formatting.None);
+              }</set-body>
+            </return-response>
+          </when>
+        </choose>
+        <set-variable name="tokenBody" value="@(((IResponse)context.Variables[&quot;tokenResponse&quot;]).Body.As&lt;JObject&gt;())" />
+        <set-variable name="serverToken" value="@((string)((JObject)context.Variables[&quot;tokenBody&quot;])[&quot;access_token&quot;])" />
+        <!-- Entra issues on-behalf-of tokens to unassigned users too; only
+             assigned users' tokens carry the role (diagram step 5). -->
+        <choose>
+          <when condition="@((bool)context.Variables[&quot;isUser&quot;] &amp;&amp; !((string)context.Variables[&quot;serverToken&quot;]).AsJwt().Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(',').Contains(&quot;${user_role}&quot;))">
+            <return-response>
+              <set-status code="403" reason="Forbidden" />
+              <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+              <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
+              <set-body>{"error":"You are not assigned to use MCP servers."}</set-body>
+            </return-response>
+          </when>
+        </choose>
+        <cache-store-value key="@((string)context.Variables[&quot;serverTokenKey&quot;])" value="@((string)context.Variables[&quot;serverToken&quot;])" duration="@(Math.Max(1, Math.Min(300, (int)((JObject)context.Variables[&quot;tokenBody&quot;])[&quot;expires_in&quot;] - 120)))" />
+      </when>
+    </choose>
+    <set-header name="Authorization" exists-action="override">
+      <value>@("Bearer " + (string)context.Variables["serverToken"])</value>
+    </set-header>
+    <set-header name="x-client-app" exists-action="override">
       <value>@((string)context.Variables["callerId"])</value>
     </set-header>
-    <set-header name="x-aiplat-user-id" exists-action="override">
-      <value>@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("oid", ""))</value>
+    <set-header name="x-correlation-id" exists-action="override">
+      <value>@((string)context.Variables["correlationId"])</value>
     </set-header>
     <set-header name="x-aiplat-mcp-server" exists-action="override">
       <value>${server}</value>
     </set-header>
-    <set-header name="Authorization" exists-action="delete" />
+    <!-- The user is in the server token now; callers must not be able to set
+         these themselves. -->
+    <set-header name="x-aiplat-caller-id" exists-action="delete" />
+    <set-header name="x-aiplat-user-id" exists-action="delete" />
+    <set-header name="x-token-aud" exists-action="delete" />
+    <set-header name="x-token-azp" exists-action="delete" />
+    <set-header name="x-token-oid" exists-action="delete" />
+    <set-header name="x-token-scp" exists-action="delete" />
+    <set-header name="x-token-roles" exists-action="delete" />
     <set-backend-service backend-id="${backend_id}" />
   </inbound>
   <backend>
-    <base />
+    <forward-request timeout="240" buffer-response="false" />
   </backend>
   <outbound>
     <base />
+    <set-header name="x-correlation-id" exists-action="override">
+      <value>@((string)context.Variables["correlationId"])</value>
+    </set-header>
   </outbound>
   <on-error>
     <base />
+    <set-header name="x-correlation-id" exists-action="override">
+      <value>@(context.Variables.ContainsKey("correlationId") ? (string)context.Variables["correlationId"] : context.RequestId.ToString())</value>
+    </set-header>
   </on-error>
 </policies>

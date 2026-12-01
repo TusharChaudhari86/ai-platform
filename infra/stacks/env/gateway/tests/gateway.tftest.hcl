@@ -10,11 +10,29 @@ mock_provider "azurerm" {
   mock_data "azurerm_subnet" {
     defaults = { address_prefixes = ["10.20.3.0/24"] }
   }
+
+  mock_data "azurerm_user_assigned_identity" {
+    defaults = {
+      client_id    = "00000000-0000-0000-0000-0000000000f1"
+      principal_id = "00000000-0000-0000-0000-0000000000f2"
+    }
+  }
 }
 
 mock_provider "azuread" {
   mock_data "azuread_application" {
-    defaults = { client_id = "00000000-0000-0000-0000-0000000000c1" }
+    defaults = {
+      id        = "/applications/00000000-0000-0000-0000-0000000000c0"
+      client_id = "00000000-0000-0000-0000-0000000000c1"
+    }
+  }
+}
+
+override_data {
+  target = data.azuread_application.mcp_gateway_api
+  values = {
+    id        = "/applications/00000000-0000-0000-0000-0000000000e0"
+    client_id = "00000000-0000-0000-0000-0000000000e1"
   }
 }
 
@@ -67,8 +85,43 @@ run "stub_output_describes_where_the_stand_in_runs" {
       output.stub.aks_name == "aks-aiplat-dev-eus" &&
       output.stub.registry_name == "craiplatnonprodeus" &&
       output.stub.apim_subnet_prefix == "10.20.3.0/24" &&
-      output.stub.servers["echo"] == "http://10.20.0.250"
+      output.stub.servers["echo"] == "http://10.20.0.250" &&
+      output.stub.tenant_id == "00000000-0000-0000-0000-000000000002" &&
+      output.stub.gateway_api_client_id == "00000000-0000-0000-0000-0000000000e1" &&
+      output.stub.forwarder_client_id == "00000000-0000-0000-0000-0000000000c1"
     )
-    error_message = "deploy-stub.sh gets the cluster, registry, APIM range and backend address from here."
+    error_message = "deploy-stub.sh gets the cluster, registry, APIM range, backend address and what the stand-in checks on tokens from here."
+  }
+}
+
+run "platform_api_trusts_only_apims_identity" {
+  command = plan
+
+  assert {
+    condition = (
+      azuread_application_federated_identity_credential.apim_token_exchange.application_id == "/applications/00000000-0000-0000-0000-0000000000c0" &&
+      azuread_application_federated_identity_credential.apim_token_exchange.display_name == "apim-token-exchange" &&
+      azuread_application_federated_identity_credential.apim_token_exchange.issuer == "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000002/v2.0" &&
+      azuread_application_federated_identity_credential.apim_token_exchange.subject == "00000000-0000-0000-0000-0000000000f2" &&
+      one(azuread_application_federated_identity_credential.apim_token_exchange.audiences) == "api://AzureADTokenExchange"
+    )
+    error_message = "The platform API's only extra credential is APIM's user-assigned identity (subject = its object ID); no secret."
+  }
+}
+
+run "mcp_server_tokens_are_for_this_environments_gateway" {
+  command = plan
+
+  assert {
+    condition = (
+      output.mcp_gateway_api_uri == "api://aiplat-mcp-gateway-dev" &&
+      output.test.apim_name == "apim-aiplat-dev-eus" &&
+      output.test.gateway_api_client_id == "00000000-0000-0000-0000-0000000000e1" &&
+      output.test.mcp_calls_per_minute == 60 &&
+      strcontains(module.mcp_api.policies["echo"], "api://aiplat-mcp-gateway-dev/.default") &&
+      strcontains(module.mcp_api.policies["echo"], "client-id=\"00000000-0000-0000-0000-0000000000f1\"") &&
+      strcontains(module.mcp_api.policies["echo"], "{ \"client_id\", \"00000000-0000-0000-0000-0000000000c1\" }")
+    )
+    error_message = "APIM signs with its own identity as this environment's platform API, for this environment's gateway API."
   }
 }

@@ -20,6 +20,17 @@ data "azuread_application" "platform_api" {
   identifier_uri = local.names.platform_api_uri
 }
 
+# mcp-gateway API registration from the identity stack; server tokens are issued for it.
+data "azuread_application" "mcp_gateway_api" {
+  identifier_uri = local.names.mcp_gateway_api_uri
+}
+
+# APIM's user-assigned identity from the apim stack; it signs the token exchange.
+data "azurerm_user_assigned_identity" "apim_token_exchange" {
+  name                = local.names.identities.apim
+  resource_group_name = local.names.resource_group
+}
+
 # APIM from the apim stack; read for its managed identity.
 data "azurerm_api_management" "this" {
   name                = local.names.apim
@@ -45,6 +56,18 @@ resource "azurerm_role_assignment" "apim_audit" {
   scope                = local.ids.event_hubs["llm_requests"]
   role_definition_name = "Azure Event Hubs Data Sender"
   principal_id         = data.azurerm_api_management.this.identity[0].principal_id
+}
+
+# The platform API trusts APIM's identity instead of holding a secret: APIM
+# presents a token of that identity as the client assertion when it exchanges
+# a caller's token for a server token.
+resource "azuread_application_federated_identity_credential" "apim_token_exchange" {
+  application_id = data.azuread_application.platform_api.id
+  display_name   = local.names.token_exchange_credential
+  description    = "APIM ${local.names.apim} exchanges callers' tokens for mcp-gateway tokens."
+  audiences      = ["api://AzureADTokenExchange"]
+  issuer         = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
+  subject        = data.azurerm_user_assigned_identity.apim_token_exchange.principal_id
 }
 
 module "kill_switch" {
@@ -81,4 +104,14 @@ module "mcp_api" {
   audience_uri        = local.names.platform_api_uri
   kill_switch         = module.kill_switch.named_values
   servers             = var.mcp_servers
+  calls_per_minute    = var.mcp_calls_per_minute
+
+  token_exchange = {
+    forwarder_client_id    = data.azuread_application.platform_api.client_id
+    identity_client_id     = data.azurerm_user_assigned_identity.apim_token_exchange.client_id
+    gateway_identifier_uri = local.names.mcp_gateway_api_uri
+  }
+
+  # The policy signs exchanges with the credential; it must exist first.
+  depends_on = [azuread_application_federated_identity_credential.apim_token_exchange]
 }

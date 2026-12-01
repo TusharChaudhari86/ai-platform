@@ -56,3 +56,39 @@ variable "servers" {
     error_message = "Server names must be lowercase letters, digits and hyphens; backend_url must start with http:// or https://."
   }
 }
+
+variable "token_exchange" {
+  description = <<-EOT
+    How APIM obtains server tokens for mcp-gateway:
+    forwarder_client_id: the platform API, whose federated credential trusts APIM's identity;
+    identity_client_id: APIM's user-assigned identity that signs the exchange;
+    gateway_identifier_uri: the mcp-gateway API server tokens are issued for;
+    user_role: role a user's server token must carry (the user is assigned to use MCP servers).
+  EOT
+  type = object({
+    forwarder_client_id    = string
+    identity_client_id     = string
+    gateway_identifier_uri = string
+    user_role              = optional(string, "MCP.Use")
+  })
+
+  validation {
+    condition = (
+      can(regex("^[0-9a-f-]{36}$", var.token_exchange.forwarder_client_id)) &&
+      can(regex("^[0-9a-f-]{36}$", var.token_exchange.identity_client_id)) &&
+      can(regex("^api://[a-z0-9-]+$", var.token_exchange.gateway_identifier_uri))
+    )
+    error_message = "Client IDs must be GUIDs; gateway_identifier_uri must look like api://<lowercase-name>."
+  }
+}
+
+variable "calls_per_minute" {
+  description = "MCP calls each caller (app and user) may make per minute through APIM."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.calls_per_minute >= 1 && floor(var.calls_per_minute) == var.calls_per_minute
+    error_message = "calls_per_minute must be a whole number of at least 1."
+  }
+}

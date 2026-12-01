@@ -4,8 +4,13 @@ One APIM API per MCP server (plan D14), each routed to mcp-gateway.
 
 ## What it guarantees
 
-- Policy order: kill switch, token, permission (`mcp.invoke` or `MCP.Invoke.All`), block list by caller or server.
-- The verified caller is passed on in `x-aiplat-*` headers and the caller's token is removed before the request leaves APIM.
+- Policy order: kill switch, front token, permission (`mcp.invoke` or `MCP.Invoke.All`), block list by caller or server, rate limit per caller app and user, then the token exchange.
+- The caller's front token ends at APIM. APIM exchanges it at Entra for a **server token** for the mcp-gateway API: on-behalf-of for user tokens, client credentials as the platform API for app tokens (on-behalf-of works only for user tokens).
+- No secret: APIM signs the exchange with its user-assigned managed identity, which the platform API trusts as a federated credential.
+- Fails closed: Entra unreachable gives 502; exchange refused gives 403 with Entra's error code only; a user's server token without `MCP.Use` (user not assigned) gives 403 and is not cached. Nothing is forwarded without a server token.
+- Server tokens are cached for at most 5 minutes (per front token for users, one for apps).
+- mcp-gateway receives `Authorization` (server token), `x-client-app` (calling app), `x-correlation-id` (APIM's request ID, also returned to the caller) and `x-aiplat-mcp-server`. Caller-supplied `x-aiplat-caller-id`, `x-aiplat-user-id` and `x-token-*` headers are removed.
+- Responses are streamed (`buffer-response="false"`), with a 240-second timeout.
 
 Used by: `env/gateway`.
 

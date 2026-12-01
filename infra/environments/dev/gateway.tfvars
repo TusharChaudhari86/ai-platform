@@ -2,6 +2,10 @@
 # caller may use all of it.
 llm_tokens_per_minute = 1000
 
+# MCP calls per caller (app and user) per minute; above it APIM answers 429
+# before asking Entra for a server token.
+mcp_calls_per_minute = 60
+
 # Stand-in for mcp-gateway until it exists: an echo server on AKS behind an
 # internal load balancer at a fixed address in snet-aks-system
 # (stacks/env/gateway/k8s/echo-stub.yaml, deployed with deploy-stub.sh).
