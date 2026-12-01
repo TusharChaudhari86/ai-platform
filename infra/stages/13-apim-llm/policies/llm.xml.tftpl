@@ -1,0 +1,84 @@
+<!--
+  LLM path (plan D1). Order matters:
+  1. kill switch (D13), before anything else
+  2. Entra token for the platform API; users need scp llm.invoke, apps roles LLM.Invoke.All (D15)
+  3. per-caller block list (D13)
+  4. per-caller token limit
+  5. call Azure OpenAI with APIM's own identity, never the caller's token
+  6. audit record to the llm-requests hub
+-->
+<policies>
+  <inbound>
+    <base />
+    <choose>
+      <when condition="@(&quot;{{kill-switch-global}}&quot;.Equals(&quot;true&quot;, StringComparison.OrdinalIgnoreCase))">
+        <return-response>
+          <set-status code="503" reason="Service Unavailable" />
+          <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-body>{"error":"The AI platform is switched off."}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <validate-azure-ad-token tenant-id="${tenant_id}" header-name="Authorization" failed-validation-httpcode="401" failed-validation-error-message="Missing or invalid token for the AI platform." output-token-variable-name="jwt">
+      <audiences>
+        <audience>${audience_client_id}</audience>
+        <audience>${audience_uri}</audience>
+      </audiences>
+    </validate-azure-ad-token>
+    <set-variable name="callerId" value="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; return jwt.Claims.GetValueOrDefault(&quot;azp&quot;, jwt.Claims.GetValueOrDefault(&quot;appid&quot;, &quot;unknown&quot;)); }" />
+    <set-variable name="userId" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;oid&quot;, &quot;&quot;))" />
+    <choose>
+      <when condition="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; var scp = jwt.Claims.GetValueOrDefault(&quot;scp&quot;, &quot;&quot;).Split(' '); var roles = jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(','); return !(scp.Contains(&quot;llm.invoke&quot;) || roles.Contains(&quot;LLM.Invoke.All&quot;)); }">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-body>{"error":"The token does not grant llm.invoke or LLM.Invoke.All."}</set-body>
+        </return-response>
+      </when>
+      <when condition="@(&quot;{{kill-switch-blocklist}}&quot;.Split(',').Select(v =&gt; v.Trim()).Contains((string)context.Variables[&quot;callerId&quot;]))">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-body>{"error":"This caller is blocked on the AI platform."}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <azure-openai-token-limit counter-key="@((string)context.Variables[&quot;callerId&quot;])" tokens-per-minute="${tokens_per_minute}" estimate-prompt-tokens="false" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+    <set-backend-service backend-id="${backend_id}" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+    <log-to-eventhub logger-id="${logger_id}">@{
+      JToken usage = null;
+      try { usage = context.Response.Body.As&lt;JObject&gt;(preserveContent: true)["usage"]; } catch { }
+      return new JObject(
+        new JProperty("time", DateTime.UtcNow.ToString("o")),
+        new JProperty("requestId", context.RequestId.ToString()),
+        new JProperty("callerId", (string)context.Variables["callerId"]),
+        new JProperty("userId", (string)context.Variables["userId"]),
+        new JProperty("method", context.Request.Method),
+        new JProperty("path", context.Request.Url.Path),
+        new JProperty("status", context.Response.StatusCode),
+        new JProperty("usage", usage)
+      ).ToString(Newtonsoft.Json.Formatting.None);
+    }</log-to-eventhub>
+  </outbound>
+  <on-error>
+    <base />
+    <log-to-eventhub logger-id="${logger_id}">@{
+      return new JObject(
+        new JProperty("time", DateTime.UtcNow.ToString("o")),
+        new JProperty("requestId", context.RequestId.ToString()),
+        new JProperty("callerId", context.Variables.GetValueOrDefault&lt;string&gt;("callerId", "unknown")),
+        new JProperty("method", context.Request.Method),
+        new JProperty("path", context.Request.Url.Path),
+        new JProperty("status", context.Response.StatusCode),
+        new JProperty("error", context.LastError.Message)
+      ).ToString(Newtonsoft.Json.Formatting.None);
+    }</log-to-eventhub>
+  </on-error>
+</policies>
