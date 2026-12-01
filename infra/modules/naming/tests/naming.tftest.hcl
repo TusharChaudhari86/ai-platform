@@ -1,136 +1,97 @@
 variables {
-  environment   = "dev"
-  location      = "eastus"
-  unique_suffix = "acme"
+  zone            = "nonprod"
+  environment     = "dev"
+  location        = "eastus"
+  subscription_id = "00000000-0000-0000-0000-000000000001"
 }
 
-run "dev_gets_its_own_group_and_the_nonprod_shared_group" {
-  command = plan
-
-  assert {
-    condition     = output.names.rg_env == "rg-aiplat-dev-eus" && output.names.rg_shared == "rg-aiplat-nonprod-shared-eus"
-    error_message = "DEV group or shared group name is wrong."
-  }
-
-  assert {
-    condition     = output.names.state_storage == "staiplatnonprodtfacme" && output.zone == "nonprod"
-    error_message = "State storage belongs to the nonprod zone."
-  }
-}
-
-run "network_names_follow_the_environment" {
+run "zone_names_follow_caf" {
   command = plan
 
   assert {
     condition = (
-      output.names.vnet == "vnet-aiplat-dev-eus" &&
-      output.names.route_table == "rt-aiplat-dev-eus" &&
-      output.names.subnets == { aks_system = "snet-aks-system", aks_user = "snet-aks-user", private_endpoints = "snet-private-endpoints", apim = "snet-apim" } &&
-      output.names.nsgs["aks_user"] == "nsg-aiplat-dev-eus-aks-user"
+      output.zone.resource_group == "rg-aiplat-shared-nonprod-eus" &&
+      output.zone.state_storage == "staiplattfnonprodeus" &&
+      output.zone.container_registry == "craiplatnonprodeus" &&
+      output.zone.log_analytics == "log-aiplat-nonprod-eus" &&
+      output.zone.action_group == "ag-aiplat-nonprod-eus" &&
+      output.zone.budget == "budget-aiplat-nonprod" &&
+      output.zone.diagnostic_setting == "diag-aiplat-nonprod-eus"
     )
-    error_message = "Network names are wrong."
+    error_message = "Zone names do not match the naming table."
   }
 }
 
-run "observability_names_split_shared_and_env" {
-  command = plan
-
-  assert {
-    condition     = output.names.log_analytics == "log-aiplat-nonprod-eus" && output.names.app_insights == "appi-aiplat-dev-eus"
-    error_message = "The workspace is per zone; App Insights is per environment."
-  }
-}
-
-run "registry_is_per_zone" {
-  command = plan
-
-  assert {
-    condition     = output.names.registry == "acraiplatnonprodacme"
-    error_message = "One registry per zone, letters and digits only."
-  }
-}
-
-run "key_vault_is_per_environment" {
-  command = plan
-
-  assert {
-    condition     = output.names.key_vault == "kv-aiplat-dev-eus-acme"
-    error_message = "One Key Vault per environment."
-  }
-}
-
-run "audit_names_are_per_environment" {
+run "env_names_follow_caf" {
   command = plan
 
   assert {
     condition = (
-      output.names.event_hubs_namespace == "evhns-aiplat-dev-eus-acme" &&
-      output.names.event_hubs == { mcp_exchanges = "mcp-exchanges", llm_requests = "llm-requests" } &&
-      output.names.evidence_storage == "staiplatdevevacme"
+      output.env.resource_group == "rg-aiplat-dev-eus" &&
+      output.env.aks_node_group == "rg-aiplat-aksnodes-dev-eus" &&
+      output.env.vnet == "vnet-aiplat-dev-eus" &&
+      output.env.subnets == { aks_system = "snet-aks-system", aks_user = "snet-aks-user", private_endpoints = "snet-private-endpoints", apim = "snet-apim" } &&
+      output.env.nsgs["aks_system"] == "nsg-aiplat-akssystem-dev-eus" &&
+      output.env.nsgs["private_endpoints"] == "nsg-aiplat-privateendpoints-dev-eus" &&
+      output.env.app_insights == "appi-aiplat-dev-eus"
     )
-    error_message = "Audit names are wrong."
+    error_message = "Network and group names do not match the naming table."
   }
-}
-
-run "openai_is_per_environment" {
-  command = plan
 
   assert {
-    condition     = output.names.openai == "oai-aiplat-dev-eus-acme"
-    error_message = "One Azure OpenAI account per environment."
+    condition = (
+      output.env.key_vault == "kv-aiplat-dev-eus" &&
+      output.env.event_hubs_namespace == "evhns-aiplat-dev-eus" &&
+      output.env.event_hubs == { mcp_exchanges = "evh-mcp-exchanges", llm_requests = "evh-llm-requests" } &&
+      output.env.evidence_storage == "staiplatevdeveus" &&
+      output.env.openai == "oai-aiplat-dev-eus" &&
+      output.env.apim == "apim-aiplat-dev-eus" &&
+      output.env.apim_public_ip == "pip-aiplat-apim-dev-eus" &&
+      output.env.aks == "aks-aiplat-dev-eus" &&
+      output.env.identities == { aks = "id-aiplat-aks-dev-eus", aks_kubelet = "id-aiplat-akskubelet-dev-eus", mcp_gateway = "id-aiplat-mcpgateway-dev-eus" }
+    )
+    error_message = "Data, APIM or AKS names do not match the naming table."
   }
-}
-
-run "apim_is_per_zone" {
-  command = plan
 
   assert {
-    condition     = output.names.apim == "apim-aiplat-nonprod-eus-acme" && output.names.apim_public_ip == "pip-aiplat-nonprod-eus-apim"
-    error_message = "One APIM per zone, shared by DEV and UAT."
+    condition = (
+      output.env.platform_api == "aiplat-platform-api-dev" &&
+      output.env.platform_api_uri == "api://aiplat-platform-api-dev" &&
+      output.env.vdi_client == "aiplat-vdi-client-dev" &&
+      format(output.env.alert_format, "apim5xx") == "alert-aiplat-apim5xx-dev-eus"
+    )
+    error_message = "Entra or alert names do not match the naming table."
   }
 }
 
-run "aks_names_are_per_environment" {
+run "ids_are_built_from_names" {
   command = plan
 
   assert {
     condition = (
-      output.names.aks == "aks-aiplat-dev-eus" &&
-      output.names.aks_node_rg == "rg-aiplat-dev-eus-aks-nodes" &&
-      output.names.aks_identity == "id-aiplat-dev-eus-aks" &&
-      output.names.aks_kubelet_identity == "id-aiplat-dev-eus-aks-kubelet"
+      output.ids.zone.log_analytics == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-shared-nonprod-eus/providers/Microsoft.OperationalInsights/workspaces/log-aiplat-nonprod-eus" &&
+      output.ids.env.subnets["apim"] == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Network/virtualNetworks/vnet-aiplat-dev-eus/subnets/snet-apim" &&
+      output.ids.env.event_hubs["llm_requests"] == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.EventHub/namespaces/evhns-aiplat-dev-eus/eventhubs/evh-llm-requests" &&
+      endswith(output.ids.env.outbox_container, "/storageAccounts/staiplatevdeveus/blobServices/default/containers/outbox")
     )
-    error_message = "AKS names are wrong."
+    error_message = "IDs are not built from the names."
   }
 }
 
-run "entra_and_identity_names_carry_the_environment" {
-  command = plan
-
-  assert {
-    condition = (
-      output.names.platform_api == "aiplat-dev-platform-api" &&
-      output.names.platform_api_uri == "api://aiplat-dev-platform-api" &&
-      output.names.vdi_client == "aiplat-dev-vdi-client" &&
-      output.names.mcp_gateway_identity == "id-aiplat-dev-eus-mcp-gateway"
-    )
-    error_message = "Entra and identity names are wrong."
-  }
-}
-
-run "rejects_a_key_vault_name_over_24_characters" {
+run "zone_callers_get_no_environment_names" {
   command = plan
 
   variables {
-    environment   = "prod"
-    location      = "westus3"
-    unique_suffix = "acme01"
+    environment = null
   }
 
-  expect_failures = [output.names]
+  assert {
+    condition     = output.env == null && output.ids.env == null && output.zone.log_analytics == "log-aiplat-nonprod-eus"
+    error_message = "A zone-scoped caller must not be able to reach environment names."
+  }
 }
 
-run "uat_shares_the_nonprod_group_and_prod_does_not" {
+run "uat_shares_the_zone_and_differs_from_dev" {
   command = plan
 
   variables {
@@ -138,29 +99,61 @@ run "uat_shares_the_nonprod_group_and_prod_does_not" {
   }
 
   assert {
-    condition     = output.names.rg_env == "rg-aiplat-uat-eus" && output.names.rg_shared == "rg-aiplat-nonprod-shared-eus"
-    error_message = "UAT has its own group and shares the nonprod shared group with DEV."
+    condition = (
+      output.zone.container_registry == "craiplatnonprodeus" &&
+      output.env.resource_group == "rg-aiplat-uat-eus" &&
+      output.env.apim == "apim-aiplat-uat-eus" &&
+      output.env.evidence_storage == "staiplatevuateus" &&
+      output.env.platform_api == "aiplat-platform-api-uat"
+    )
+    error_message = "UAT shares zone resources and has its own environment names."
   }
 }
 
-run "prod_has_its_own_shared_group" {
+run "prod_shares_nothing_with_nonprod" {
   command = plan
 
   variables {
+    zone        = "prod"
     environment = "prod"
   }
 
   assert {
-    condition     = output.names.rg_shared == "rg-aiplat-prod-shared-eus" && output.names.state_storage == "staiplatprodtfacme"
-    error_message = "Production never shares resources with nonprod (plan D5)."
+    condition = (
+      output.zone.resource_group == "rg-aiplat-shared-prod-eus" &&
+      output.zone.state_storage == "staiplattfprodeus" &&
+      output.env.resource_group == "rg-aiplat-prod-eus" &&
+      output.env.key_vault == "kv-aiplat-prod-eus"
+    )
+    error_message = "Production has its own zone and environment names (plan D5)."
   }
 }
 
-run "rejects_unknown_environment" {
+run "unique_token_changes_only_global_names" {
   command = plan
 
   variables {
-    environment = "staging"
+    unique_token = "x1"
+  }
+
+  assert {
+    condition = (
+      output.env.key_vault == "kv-aiplat-dev-eus-x1" &&
+      output.env.evidence_storage == "staiplatevdeveusx1" &&
+      output.zone.container_registry == "craiplatnonprodeusx1" &&
+      output.env.vnet == "vnet-aiplat-dev-eus" &&
+      output.env.aks == "aks-aiplat-dev-eus"
+    )
+    error_message = "The token is appended to globally unique names only."
+  }
+}
+
+run "rejects_an_environment_outside_the_zone" {
+  command = plan
+
+  variables {
+    zone        = "prod"
+    environment = "dev"
   }
 
   expect_failures = [var.environment]
@@ -176,13 +169,13 @@ run "rejects_unknown_region" {
   expect_failures = [var.location]
 }
 
-run "rejects_names_over_24_characters" {
+run "rejects_storage_names_over_24_characters" {
   command = plan
 
   variables {
-    prefix        = "aiplatform"
-    unique_suffix = "acme01"
+    workload     = "aiplatform"
+    unique_token = "ab12"
   }
 
-  expect_failures = [output.names]
+  expect_failures = [output.zone, output.env]
 }
