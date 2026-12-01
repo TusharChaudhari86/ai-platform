@@ -1,0 +1,64 @@
+# MCP path: one APIM API per MCP server (plan D14), each sent to mcp-gateway,
+# which captures every exchange, checks policy and calls the server (D7, D8).
+locals {
+  # Every server gets POST and GET on any path below its API.
+  operations = merge([
+    for server, _ in var.servers : {
+      for method in ["POST", "GET"] : "${server}-${lower(method)}" => { server = server, method = method }
+    }
+  ]...)
+}
+
+resource "azurerm_api_management_backend" "mcp" {
+  for_each = var.servers
+
+  name                = "mcp-${each.key}"
+  api_management_name = var.api_management_name
+  resource_group_name = var.resource_group_name
+  protocol            = "http"
+  url                 = each.value.backend_url
+  description         = "mcp-gateway for MCP server ${each.key}, inside the VNet."
+}
+
+resource "azurerm_api_management_api" "mcp" {
+  for_each = var.servers
+
+  name                  = "mcp-${each.key}"
+  display_name          = "MCP ${each.key} (${var.environment})"
+  api_management_name   = var.api_management_name
+  resource_group_name   = var.resource_group_name
+  revision              = "1"
+  path                  = "${var.path_prefix}/${each.key}"
+  protocols             = ["https"]
+  subscription_required = false
+}
+
+resource "azurerm_api_management_api_operation" "mcp" {
+  for_each = local.operations
+
+  operation_id        = "all-${lower(each.value.method)}"
+  api_name            = azurerm_api_management_api.mcp[each.value.server].name
+  api_management_name = var.api_management_name
+  resource_group_name = var.resource_group_name
+  display_name        = "${each.value.method} any path"
+  method              = each.value.method
+  url_template        = "/*"
+}
+
+resource "azurerm_api_management_api_policy" "mcp" {
+  for_each = var.servers
+
+  api_name            = azurerm_api_management_api.mcp[each.key].name
+  api_management_name = var.api_management_name
+  resource_group_name = var.resource_group_name
+
+  xml_content = templatefile("${path.module}/policies/mcp.xml.tftpl", {
+    server                = each.key
+    tenant_id             = var.tenant_id
+    audience_client_id    = var.audience_client_id
+    audience_uri          = var.audience_uri
+    backend_id            = azurerm_api_management_backend.mcp[each.key].name
+    kill_switch_global    = var.kill_switch.global
+    kill_switch_blocklist = var.kill_switch.blocklist
+  })
+}
