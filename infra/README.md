@@ -26,7 +26,7 @@ Every stage folder has a README. Planned stages describe the intended design; th
 | [12-identities](stages/12-identities): identities, rights, immutability | Applied in DEV |
 | [13-apim-llm](stages/13-apim-llm): APIM LLM API | Applied in DEV; end-to-end call works |
 | [14-apim-mcp](stages/14-apim-mcp): APIM MCP API | Applied in DEV with an echo stand-in for mcp-gateway |
-| [15-monitoring](stages/15-monitoring): diagnostics and alerts | Planned: README only |
+| [15-monitoring](stages/15-monitoring): diagnostics, alerts, budget | Applied in DEV |
 | [16-onboarding](stages/16-onboarding): first app | Planned: README only |
 
 Run `init` **inside** the stage folder, with that stage's own key. Running a later stage's `init` from the wrong folder points the folder at another stage's state, and the next apply there would delete that stage's resources. Check before planning:
