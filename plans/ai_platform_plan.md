@@ -79,7 +79,7 @@ Run in order. Each stage is a folder under `infra/stages/`, has its own README, 
 | 11 | `11-entra` | Platform API app registration: scopes, app roles, VDI and connector clients |
 | 12 | `12-identities` | Workload identity for `mcp-gateway`; APIM identity rights on Azure OpenAI and Event Hubs; immutability on `evidence`. Event Hubs Capture lives in stage 6 (off in DEV, USD 73 a month) |
 | 13 | `13-apim-llm` | APIM LLM API: token validation, tiers, token limits, managed identity to the model, audit logger, kill-switch named values |
-| 14 | `14-apim-mcp` | APIM MCP API, once `mcp-gateway` runs on AKS |
+| 14 | `14-apim-mcp` | APIM MCP API, one per server; DEV tests it with an echo stand-in for `mcp-gateway` on AKS |
 | 15 | `15-monitoring` | Diagnostic settings and alerts |
 | 16 | `16-onboarding` | First app manifest and its Entra grants |
 
