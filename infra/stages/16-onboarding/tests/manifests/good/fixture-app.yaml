@@ -1,6 +1,0 @@
-name: aiplat-test-fixture
-owner: owner@contoso.com
-description: Created by the platform.
-create_registration: true
-llm: true
-mcp_servers: [echo]
