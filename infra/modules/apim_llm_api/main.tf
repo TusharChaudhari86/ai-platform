@@ -23,7 +23,7 @@ resource "azurerm_api_management_backend" "openai" {
   description         = "Azure OpenAI for ${var.environment}; called with APIM's managed identity."
 }
 
-# /<path>/... is passed through to the backend URL.
+# /<path>/<route> is passed to the backend URL, for the routes listed below only.
 resource "azurerm_api_management_api" "llm" {
   name                  = "llm"
   display_name          = "LLM (${var.environment})"
@@ -35,16 +35,40 @@ resource "azurerm_api_management_api" "llm" {
   subscription_required = false
 }
 
-resource "azurerm_api_management_api_operation" "llm" {
-  for_each = toset(["POST", "GET"])
+# Only stateless inference routes are published. APIM calls the backend with its
+# own identity, which every caller shares, so anything stateful on the account
+# (files, batches, assistants, threads, vector stores, stored responses) would
+# be readable across callers. Those routes are simply not exposed: APIM answers
+# 404 for any path or method not listed here.
+locals {
+  operations = {
+    chat-completions-v1         = { url_template = "/v1/chat/completions", display_name = "Chat completions (v1)" }
+    embeddings-v1               = { url_template = "/v1/embeddings", display_name = "Embeddings (v1)" }
+    chat-completions-deployment = { url_template = "/deployments/{deployment-id}/chat/completions", display_name = "Chat completions (by deployment)" }
+    embeddings-deployment       = { url_template = "/deployments/{deployment-id}/embeddings", display_name = "Embeddings (by deployment)" }
+  }
+}
 
-  operation_id        = "all-${lower(each.key)}"
+resource "azurerm_api_management_api_operation" "llm" {
+  for_each = local.operations
+
+  operation_id        = each.key
   api_name            = azurerm_api_management_api.llm.name
   api_management_name = var.api_management_name
   resource_group_name = var.resource_group_name
-  display_name        = "${each.key} any path"
-  method              = each.key
-  url_template        = "/*"
+  display_name        = each.value.display_name
+  method              = "POST"
+  url_template        = each.value.url_template
+
+  dynamic "template_parameter" {
+    for_each = strcontains(each.value.url_template, "{deployment-id}") ? ["deployment-id"] : []
+
+    content {
+      name     = template_parameter.value
+      type     = "string"
+      required = true
+    }
+  }
 }
 
 resource "azurerm_api_management_api_policy" "llm" {

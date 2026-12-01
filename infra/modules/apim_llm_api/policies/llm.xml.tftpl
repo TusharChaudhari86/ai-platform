@@ -3,7 +3,7 @@
   1. kill switch (D13), before anything else
   2. Entra token for the platform API; users need scp llm.invoke, apps roles LLM.Invoke.All (D15)
   3. per-caller block list (D13)
-  4. per-caller token limit
+  4. force store=false on chat completions; per-caller token limit
   5. call Azure OpenAI with APIM's own identity, never the caller's token
   6. audit record to the LLM audit event hub
 -->
@@ -41,6 +41,17 @@
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
           <set-body>{"error":"This caller is blocked on the AI platform."}</set-body>
         </return-response>
+      </when>
+    </choose>
+    <!-- Never let a caller store a completion on the shared account: stored
+         completions would be readable by every caller of the platform. -->
+    <choose>
+      <when condition="@(context.Request.Url.Path.EndsWith(&quot;/chat/completions&quot;))">
+        <set-body>@{
+          var body = context.Request.Body.As&lt;JObject&gt;(preserveContent: true);
+          body["store"] = false;
+          return body.ToString(Newtonsoft.Json.Formatting.None);
+        }</set-body>
       </when>
     </choose>
     <azure-openai-token-limit counter-key="@((string)context.Variables[&quot;callerId&quot;])" tokens-per-minute="${tokens_per_minute}" estimate-prompt-tokens="false" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />

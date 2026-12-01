@@ -29,6 +29,29 @@ run "api_is_https_only_under_ai_llm" {
   }
 }
 
+run "only_stateless_inference_routes_are_published" {
+  command = plan
+
+  assert {
+    condition = (
+      toset([for o in azurerm_api_management_api_operation.llm : o.url_template]) == toset([
+        "/v1/chat/completions",
+        "/v1/embeddings",
+        "/deployments/{deployment-id}/chat/completions",
+        "/deployments/{deployment-id}/embeddings",
+      ]) &&
+      alltrue([for o in azurerm_api_management_api_operation.llm : o.method == "POST"]) &&
+      alltrue([for o in azurerm_api_management_api_operation.llm : !strcontains(o.url_template, "*")])
+    )
+    error_message = "No wildcard and no GET: files, batches, assistants, threads, vector stores and responses are not reachable through APIM."
+  }
+
+  assert {
+    condition     = can(regex("(?s)EndsWith\\(&quot;/chat/completions&quot;\\).*body\\[\"store\"\\] = false", azurerm_api_management_api_policy.llm.xml_content))
+    error_message = "Chat completions are never stored on the shared account."
+  }
+}
+
 run "audit_goes_to_the_hub_with_managed_identity" {
   command = plan
 

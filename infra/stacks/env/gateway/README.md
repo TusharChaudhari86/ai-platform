@@ -6,7 +6,7 @@ What the environment's APIM publishes.
 |---|---|---|
 | Role assignments | — | APIM's identity: Cognitive Services OpenAI User on the model account; Event Hubs Data Sender on `evh-llm-requests` only |
 | Named values | `kill-switch-global`, `kill-switch-blocklist` | Kill switch (plan D13). Created once, then changed only by operators |
-| LLM API | `/ai/llm` | Entra token, permission, token limit, Azure OpenAI with APIM's identity, audit to `evh-llm-requests` |
+| LLM API | `/ai/llm` | Entra token, permission, token limit, Azure OpenAI with APIM's identity, audit to `evh-llm-requests`. Only `POST` chat completions and embeddings are published; stateful routes (files, batches, assistants, responses) return 404, and `store` is forced to `false` |
 | MCP APIs | `/ai/mcp/<server>` | One per entry in `mcp_servers`; routed to `mcp-gateway` with the caller in `x-aiplat-*` headers and its token removed |
 
 Needs: `apim`, `data`, `identity`; for MCP calls also `aks` and a backend.
