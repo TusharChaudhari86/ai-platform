@@ -4,13 +4,15 @@ What the environment's APIM publishes.
 
 | Item | Name | Notes |
 |---|---|---|
-| Role assignments | — | APIM's identity: Cognitive Services OpenAI User on the model account; Event Hubs Data Sender on `evh-llm-requests` only |
+| Role assignments | — | APIM's identity: Cognitive Services OpenAI User on the model account (direct LLM path, when `mcp_gateway_url` is not set); Event Hubs Data Sender on `evh-llm-requests` only |
 | Named values | `kill-switch-global`, `kill-switch-blocklist` | Kill switch (plan D13). Created once, then changed only by operators |
-| LLM API | `/ai/llm` | Entra token, permission, token limit, Azure OpenAI with APIM's identity, audit to `evh-llm-requests`. Only `POST` chat completions and embeddings are published; stateful routes (files, batches, assistants, responses) return 404, and `store` is forced to `false` |
+| LLM API | `/ai/llm` | Entra token, permission, model access, token limit, then with `mcp_gateway_url` set (DEV): the token exchanged for a server token and the call sent to mcp-gateway, which calls Azure OpenAI (plan D26); otherwise Azure OpenAI with APIM's identity. Audit to `evh-llm-requests`. Only `POST` chat completions and embeddings are published; stateful routes (files, batches, assistants, responses) return 404, and `store` is forced to `false` |
 | Federated credential | `apim-token-exchange` on the platform API | Trusts APIM's identity `id-aiplat-apim-<env>-<region>`; no secret |
-| MCP APIs | `/ai/mcp/<server>` | One per entry in `mcp_servers`. Front token checked, rate limit (`mcp_calls_per_minute`), front token exchanged for a server token for `api://aiplat-mcp-gateway-<env>`, sent to `mcp-gateway` with `x-client-app` and `x-correlation-id`; streamed |
+| MCP APIs | `/ai/mcp/<server>` | One per entry in `mcp_servers`; a server without `backend_url` goes to the governance gateway, `<mcp_gateway_url>/mcp/<server>` (DEV: `platform-tools`). Front token checked, rate limit (`mcp_calls_per_minute`), front token exchanged for a server token for `api://aiplat-mcp-gateway-<env>`, sent to `mcp-gateway` with `x-client-app` and `x-correlation-id`; streamed |
 
 Needs: `apim`, `data`, `identity`; for MCP calls also `aks` and a backend.
+
+The output `service` holds what the `mcp-gateway` repository's `deploy/deploy.sh` needs (names and IDs, no secrets). Apply this stack after the gateway runs: with `mcp_gateway_url` set, LLM calls go to it.
 
 ## MCP tokens (sequence diagram)
 

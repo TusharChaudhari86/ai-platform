@@ -6,7 +6,7 @@
 # (for example LLM.Invoke.gpt-5-mini, MCP.Invoke.echo) that onboarding manifests can ask for.
 platform_resources = {
   llm_models  = ["gpt-5-mini"]
-  mcp_servers = ["echo"]
+  mcp_servers = ["echo", "platform-tools"]
 }
 
 res_groups = {
@@ -16,7 +16,7 @@ res_groups = {
   }
   MCP = {
     description = "MCP servers of the AI platform."
-    mcp_servers = ["echo"]
+    mcp_servers = ["echo", "platform-tools"]
   }
   SSO = {
     description = "Sign-in to the AI platform's SSO frontends."

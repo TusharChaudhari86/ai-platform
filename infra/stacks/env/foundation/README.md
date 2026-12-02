@@ -6,7 +6,7 @@ The environment's resource group, network and Application Insights.
 |---|---|---|
 | Resource group | `rg-aiplat-dev-eus` | Everything the environment owns |
 | VNet | `vnet-aiplat-dev-eus` | `10.20.0.0/22`, four /24 quarters, one per possible subnet; only the subnets in `subnets` (`environments/<env>/network.tfvars`) are created |
-| Subnet | `snet-aks-system` `10.20.0.0/24` | AKS system pool. Service endpoints: Key Vault, Event Hubs, Storage |
+| Subnet | `snet-aks-system` `10.20.0.0/24` | AKS system pool. Service endpoints: Key Vault, Event Hubs, Storage, Azure OpenAI (mcp-gateway, plan D26) |
 | Subnet | `snet-aks-user` `10.20.1.0/24` | AKS user pool, same service endpoints. **Not in DEV** (no user pool) |
 | Subnet | `snet-private-endpoints` `10.20.2.0/24` | For private endpoints (production). **Not in DEV** (service endpoints instead) |
 | Subnet | `snet-apim` `10.20.3.0/24` | APIM. Service endpoints: Event Hubs, Azure OpenAI |

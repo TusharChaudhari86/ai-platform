@@ -29,8 +29,9 @@ locals {
   # AKS (mcp-gateway): Key Vault secrets, Event Hubs audit, outbox storage.
   # APIM: Event Hubs logger, Azure OpenAI.
   service_endpoints = {
-    aks_system        = ["Microsoft.KeyVault", "Microsoft.EventHub", "Microsoft.Storage"]
-    aks_user          = ["Microsoft.KeyVault", "Microsoft.EventHub", "Microsoft.Storage"]
+    # CognitiveServices: mcp-gateway calls Azure OpenAI (plan D26).
+    aks_system        = ["Microsoft.KeyVault", "Microsoft.EventHub", "Microsoft.Storage", "Microsoft.CognitiveServices"]
+    aks_user          = ["Microsoft.KeyVault", "Microsoft.EventHub", "Microsoft.Storage", "Microsoft.CognitiveServices"]
     private_endpoints = []
     apim              = ["Microsoft.EventHub", "Microsoft.CognitiveServices"]
   }

@@ -12,7 +12,7 @@ The environment's Entra objects: the access groups (RES), the platform API calle
 | App registration | `aiplat-vdi-client-dev` | Public client for developer tools, admin consent for both scopes |
 | Pre-authorization | Azure CLI | DEV only (`preauthorize_azure_cli = true`) |
 | App registration | `aiplat-mcp-gateway-dev` | mcp-gateway API, `api://aiplat-mcp-gateway-dev`, v2 tokens, access groups in the `groups` claim. Scope `mcp.forward` (admin only), app role `MCP.Forward.All` (apps) |
-| Service principal | `aiplat-mcp-gateway-dev` | Access groups granting MCP servers are assigned (so they appear in users' server tokens); the platform API holds `MCP.Forward.All`. Assignment required, which limits app-only tokens to the platform API |
+| Service principal | `aiplat-mcp-gateway-dev` | Access groups granting MCP servers or models are assigned (so they appear in users' server tokens, which mcp-gateway checks on both paths, plan D26); the platform API holds `MCP.Forward.All`. Assignment required, which limits app-only tokens to the platform API |
 | Pre-authorization and consent | platform API | Only the platform API may exchange users' tokens for `mcp.forward`, without a prompt |
 
 A `check` fails the plan if an access group grants a model or MCP server missing from `platform_resources`.

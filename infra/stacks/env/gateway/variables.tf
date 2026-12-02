@@ -7,11 +7,27 @@ variable "llm_tokens_per_minute" {
 }
 
 variable "mcp_servers" {
-  description = "MCP servers published through APIM, by server name (/ai/mcp/<name>). backend_url is mcp-gateway's address for that server inside the VNet."
+  description = "MCP servers published through APIM, by server name (/ai/mcp/<name>). backend_url is where APIM sends that server's calls inside the VNet; null means mcp-gateway: <mcp_gateway_url>/mcp/<name>."
   type = map(object({
-    backend_url = string
+    backend_url = optional(string)
   }))
   default = {}
+
+  validation {
+    condition     = alltrue([for s in values(var.mcp_servers) : s.backend_url == null || can(regex("^https?://", s.backend_url))])
+    error_message = "backend_url must be an http or https URL."
+  }
+}
+
+variable "mcp_gateway_url" {
+  description = "Base URL of the governance gateway, mcp-gateway, inside the VNet (its internal load balancer), for example http://10.20.0.251. Set: LLM calls and MCP servers without a backend_url go through it (plan D26). null: APIM calls Azure OpenAI itself."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.mcp_gateway_url == null || can(regex("^https?://[^/]+$", var.mcp_gateway_url))
+    error_message = "mcp_gateway_url is a scheme and host, without a path, for example http://10.20.0.251."
+  }
 }
 
 variable "mcp_calls_per_minute" {

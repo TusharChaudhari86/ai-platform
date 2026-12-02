@@ -13,4 +13,10 @@ mcp_servers = {
   echo = {
     backend_url = "http://10.20.0.250"
   }
+  # Internal MCP server behind the governance gateway (repository mcp-gateway).
+  platform-tools = {}
 }
+
+# The governance gateway, mcp-gateway (plan D26): an internal load balancer in
+# snet-aks-system, next to the stand-in. LLM calls and platform-tools go through it.
+mcp_gateway_url = "http://10.20.0.251"

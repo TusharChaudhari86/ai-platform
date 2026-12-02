@@ -13,6 +13,16 @@ module "naming" {
 locals {
   names = module.naming.env
   ids   = module.naming.ids.env
+
+  # Servers without their own backend go through the governance gateway.
+  mcp_servers = {
+    for name, s in var.mcp_servers : name => { backend_url = coalesce(s.backend_url, "${coalesce(var.mcp_gateway_url, "http://unset")}/mcp/${name}") }
+  }
+  token_exchange = {
+    forwarder_client_id    = data.azuread_application.platform_api.client_id
+    identity_client_id     = data.azurerm_user_assigned_identity.apim_token_exchange.client_id
+    gateway_identifier_uri = local.names.mcp_gateway_api_uri
+  }
 }
 
 # Platform API registration from the identity stack; tokens must be issued for it.
@@ -102,6 +112,10 @@ module "llm_api" {
   event_hub_name            = local.names.event_hubs["llm_requests"]
   tokens_per_minute         = var.llm_tokens_per_minute
   model_group_ids           = module.res_groups.llm_model_group_ids
+  gateway                   = var.mcp_gateway_url == null ? null : merge(local.token_exchange, { url = "${var.mcp_gateway_url}/llm/openai" })
+
+  # The policy signs exchanges with the credential; it must exist first.
+  depends_on = [azuread_application_federated_identity_credential.apim_token_exchange]
 }
 
 module "mcp_api" {
@@ -114,18 +128,21 @@ module "mcp_api" {
   audience_client_id  = data.azuread_application.platform_api.client_id
   audience_uri        = local.names.platform_api_uri
   kill_switch         = module.kill_switch.named_values
-  servers             = var.mcp_servers
+  servers             = local.mcp_servers
   server_group_ids    = module.res_groups.mcp_server_group_ids
   calls_per_minute    = var.mcp_calls_per_minute
-
-  token_exchange = {
-    forwarder_client_id    = data.azuread_application.platform_api.client_id
-    identity_client_id     = data.azurerm_user_assigned_identity.apim_token_exchange.client_id
-    gateway_identifier_uri = local.names.mcp_gateway_api_uri
-  }
+  token_exchange      = local.token_exchange
 
   # The policy signs exchanges with the credential; it must exist first.
   depends_on = [azuread_application_federated_identity_credential.apim_token_exchange]
+}
+
+# A server without its own backend needs the governance gateway.
+check "gatewayed_servers_have_a_gateway" {
+  assert {
+    condition     = var.mcp_gateway_url != null || alltrue([for s in values(var.mcp_servers) : s.backend_url != null])
+    error_message = "An MCP server in gateway.tfvars has no backend_url and mcp_gateway_url is not set."
+  }
 }
 
 # Apps reach an MCP server only with its role MCP.Invoke.<server>, which exists

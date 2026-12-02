@@ -19,7 +19,12 @@ user_node_pool = null
 # No hub firewall: egress through the cluster's load balancer.
 aks_outbound_type = "loadBalancer"
 
-# No VPN or jump host: run kubectl through `az aks command invoke`.
+# No VPN or jump host: public API server admitted only from operator_ips
+# (zone.tfvars), so kubectl and Lens work from an operator's machine with
+# Entra sign-in. Changing this replaces the cluster.
+private_cluster_enabled = false
+
+# Fallback: kubectl through `az aks command invoke`.
 run_command_enabled = true
 
 # Container logs and control-plane logs would use up the workspace's 100 MB
@@ -35,6 +40,6 @@ mcp_gateway_service_account = "mcp-gateway"
 # metrics show the same signals when you look.
 alerts_enabled = false
 
-# The real mcp-gateway is not built yet (the stand-in has no Azure identity), so
-# its workload identity and rights are not created in DEV.
-mcp_gateway_identity_enabled = false
+# The governance gateway (repository mcp-gateway, plan D26) runs in DEV and
+# signs in with this workload identity.
+mcp_gateway_identity_enabled = true

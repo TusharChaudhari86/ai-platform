@@ -40,11 +40,14 @@ module "aks" {
   user_node_pool      = var.user_node_pool
   outbound_type       = var.aks_outbound_type
   run_command_enabled = var.run_command_enabled
+
+  private_cluster_enabled = var.private_cluster_enabled
+  authorized_ip_ranges    = [for ip in var.operator_ips : strcontains(ip, "/") ? ip : "${ip}/32"]
 }
 
-# mcp-gateway reads server credentials, sends MCP audit events, writes its
-# outbox and sends telemetry; nothing else. Off until the service is deployed
-# (mcp_gateway_identity_enabled).
+# mcp-gateway reads server credentials, sends MCP and LLM audit events, writes
+# its outbox, calls the models (plan D26) and sends telemetry; nothing else. Off
+# until the service is deployed (mcp_gateway_identity_enabled).
 module "mcp_gateway_identity" {
   source = "../../../modules/workload_identity"
   count  = var.mcp_gateway_identity_enabled ? 1 : 0
@@ -60,6 +63,8 @@ module "mcp_gateway_identity" {
   role_assignments = {
     secrets   = { scope = local.ids.key_vault, role = "Key Vault Secrets User" }
     audit     = { scope = local.ids.event_hubs["mcp_exchanges"], role = "Azure Event Hubs Data Sender" }
+    llm_audit = { scope = local.ids.event_hubs["llm_requests"], role = "Azure Event Hubs Data Sender" }
+    models    = { scope = local.ids.openai, role = "Cognitive Services OpenAI User" }
     outbox    = { scope = local.ids.outbox_container, role = "Storage Blob Data Contributor" }
     telemetry = { scope = local.ids.app_insights, role = "Monitoring Metrics Publisher" }
   }

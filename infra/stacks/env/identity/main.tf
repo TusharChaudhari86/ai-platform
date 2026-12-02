@@ -58,8 +58,10 @@ module "entra_mcp_gateway_api" {
   identifier_uri          = module.naming.env.mcp_gateway_api_uri
   owner_object_ids        = var.operator_object_ids
   group_membership_claims = var.group_membership_claims
+  # Groups that grant an MCP server or a model: server tokens carry them, and
+  # mcp-gateway checks them on both paths (D24, D26).
   assigned_group_ids = {
-    for key, g in var.res_groups : key => module.res_groups.group_ids[key] if length(g.mcp_servers) > 0
+    for key, g in var.res_groups : key => module.res_groups.group_ids[key] if length(g.mcp_servers) + length(g.llm_models) > 0
   }
 
   forwarder = {

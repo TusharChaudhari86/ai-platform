@@ -173,3 +173,40 @@ run "response_bodies_are_plain_text_for_xml" {
     error_message = "A literal <...> inside a JSON body is an XML element to APIM, which rejects the policy."
   }
 }
+
+run "without_a_gateway_apim_calls_the_model_with_its_own_identity" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "<authentication-managed-identity resource=\"https://cognitiveservices.azure.com\" />") &&
+      !strcontains(azurerm_api_management_api_policy.llm.xml_content, "send-request")
+    )
+    error_message = "No gateway: APIM's managed identity to Azure OpenAI, no token exchange."
+  }
+}
+
+run "with_a_gateway_apim_swaps_the_token_and_calls_the_gateway" {
+  command = plan
+
+  variables {
+    gateway = {
+      url                    = "http://10.20.0.251/llm/openai"
+      forwarder_client_id    = "00000000-0000-0000-0000-0000000000c1"
+      identity_client_id     = "00000000-0000-0000-0000-0000000000f9"
+      gateway_identifier_uri = "api://aiplat-mcp-gateway-dev"
+    }
+  }
+
+  assert {
+    condition = (
+      azurerm_api_management_backend.openai.url == "http://10.20.0.251/llm/openai" &&
+      !strcontains(azurerm_api_management_api_policy.llm.xml_content, "authentication-managed-identity resource=\"https://cognitiveservices") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "client-id=\"00000000-0000-0000-0000-0000000000f9\"") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "api://aiplat-mcp-gateway-dev/.default") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "&quot;llm-obo-&quot;") &&
+      can(regex("(?s)<azure-openai-token-limit.*<send-request.*<set-header name=\"x-client-app\".*<set-backend-service", azurerm_api_management_api_policy.llm.xml_content))
+    )
+    error_message = "With a gateway: token exchange signed by APIM's identity for the mcp-gateway API, the caller named in x-client-app, then the gateway backend (plan D26)."
+  }
+}

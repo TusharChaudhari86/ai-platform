@@ -1,4 +1,5 @@
-# LLM path (plan D1): callers send an Entra token to APIM; APIM checks it and
+# LLM path (plans D1, D26): callers send an Entra token to APIM; APIM checks it
+# and either sends the call to mcp-gateway with a server token (gateway set) or
 # calls Azure OpenAI with its own identity.
 
 # Audit logger to the event hub, with APIM's own identity (no connection string).
@@ -19,8 +20,8 @@ resource "azurerm_api_management_backend" "openai" {
   api_management_name = var.api_management_name
   resource_group_name = var.resource_group_name
   protocol            = "http"
-  url                 = var.backend_url
-  description         = "Azure OpenAI for ${var.environment}; called with APIM's managed identity."
+  url                 = var.gateway == null ? var.backend_url : var.gateway.url
+  description         = var.gateway == null ? "Azure OpenAI for ${var.environment}; called with APIM's managed identity." : "mcp-gateway for ${var.environment}; it calls Azure OpenAI with its own identity."
 }
 
 # /<path>/<route> is passed to the backend URL, for the routes listed below only.
@@ -95,5 +96,10 @@ resource "azurerm_api_management_api_policy" "llm" {
     kill_switch_global    = var.kill_switch.global
     kill_switch_blocklist = var.kill_switch.blocklist
     model_grants          = local.model_grants
+    via_gateway           = var.gateway != null
+    # Token exchange, used only with a gateway (same as the MCP path).
+    forwarder_client_id               = try(var.gateway.forwarder_client_id, "")
+    token_exchange_identity_client_id = try(var.gateway.identity_client_id, "")
+    gateway_identifier_uri            = try(var.gateway.gateway_identifier_uri, "")
   })
 }

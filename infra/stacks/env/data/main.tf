@@ -76,8 +76,9 @@ module "openai" {
   tags                = local.tags
   deployments         = var.model_deployments
   allowed_ips         = local.operator_ips
-  allowed_subnet_ids  = local.apim_subnet_ids
-  user_principal_ids  = local.operator_object_ids
+  # APIM (direct LLM path) and AKS (mcp-gateway, plan D26).
+  allowed_subnet_ids = concat(local.apim_subnet_ids, local.aks_subnet_ids)
+  user_principal_ids = local.operator_object_ids
 }
 
 module "monitoring" {

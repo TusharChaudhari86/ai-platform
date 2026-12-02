@@ -1,8 +1,8 @@
 # AI Platform | Terraform Plan
 
-**Revision:** 5.3 · per-app grants, no app tokens for SSO frontends (D25); 5.2 access groups (D24); 5.1 MCP token exchange (D22, D23); 5.0 introduced modules, stacks and environments; 4.0 (the staged build) is kept at tag `stages-final`
+**Revision:** 5.4 · governance gateway on AKS for MCP and LLM (D26); 5.3 per-app grants, no app tokens for SSO frontends (D25); 5.2 access groups (D24); 5.1 MCP token exchange (D22, D23); 5.0 introduced modules, stacks and environments; 4.0 (the staged build) is kept at tag `stages-final`
 **Status:** DEV is rebuilt from the modular code. UAT and production are not deployed.
-**Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code, Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
+**Scope:** Terraform for Azure resources, Entra objects and APIM configuration, applied from a laptop into a non-production subscription. Service code (the governance gateway lives in the separate repository `mcp-gateway`, D26), Helm, Argo CD, Jenkins and VDI client configuration are out of scope.
 
 ## 1. Goal
 
@@ -10,7 +10,7 @@ One governed entry point for every AI workload in the organisation. Application 
 
 | Path | Traffic | Governed by |
 |---|---|---|
-| LLM | Apps and agents calling models | APIM policies, then Azure OpenAI |
+| LLM | Apps and agents calling models | APIM, then the `mcp-gateway` service on AKS, then Azure OpenAI (D26) |
 | MCP | VDI developer tools and apps calling tools | APIM, then the `mcp-gateway` service on AKS |
 
 Only **DEV** is deployed. The same code deploys UAT and production from their own value files.
@@ -19,7 +19,7 @@ Only **DEV** is deployed. The same code deploys UAT and production from their ow
 
 | # | Decision |
 |---|---|
-| D1 | LLM access goes through APIM AI gateway policies to Azure OpenAI. No custom LLM gateway. |
+| D1 | LLM access goes through APIM AI gateway policies. *5.4: then through the governance gateway (D26), not straight to Azure OpenAI; without `mcp_gateway_url` an environment keeps the direct path.* |
 | D2 | Onboarding is a Git manifest per application; applying it grants access in Entra. |
 | D3 | AKS, private API server, Entra-only access, Azure CNI Overlay with Cilium, workload identity. |
 | D4 | **Changed in 5.0.** Each environment has its own APIM instance, in its own resource group and VNet. |
@@ -44,6 +44,7 @@ Only **DEV** is deployed. The same code deploys UAT and production from their ow
 | D23 | **New in 5.1.** No secret for the exchange: APIM signs it with a user-assigned managed identity that the platform API trusts as a federated credential. mcp-gateway verifies every server token itself (signature, issuer, audience, `azp` = platform API, and `mcp.forward` with an access group that grants the server, or `MCP.Forward.All`) before any other step. |
 | D24 | **New in 5.2.** Users get platform access through **access groups (RES)**: Entra security groups `RES-AIPLAT-<ENV>-<KEY>`, each granting a list of model deployments, MCP servers or SSO frontends (`environments/<env>/access.tfvars`). The groups are assigned to the platform and mcp-gateway APIs, whose tokens carry them in `groups` (`ApplicationGroup`: only assigned groups, so no overage from unrelated ones; works on the Entra Free tier, tested). APIM requires a group granting the requested model or server; mcp-gateway checks the server token's groups again; SSO frontends require assignment and are assigned the groups that grant them. A token with a group overage (`_claim_names`) is refused. Terraform owns the groups and their grants, never membership: the access request process (SailPoint; `stacks/env/identity/grant_access.py` in DEV) adds and removes members. Apps keep app roles (D15, D25). Removal takes effect when the user's token expires (about 1 hour). |
 | D25 | **New in 5.3.** Apps are granted per model and per MCP server, and SSO frontends get no app roles. `platform_resources` in `access.tfvars` lists the models and MCP servers the platform offers; the platform API has one app role per entry, `LLM.Invoke.<model>` and `MCP.Invoke.<server>`. A manifest lists `llm_models` and `mcp_servers`; a background app (no `sso_redirect_uris`) gets exactly those roles, and APIM requires the role for the requested model or server. An SSO frontend gets only the delegated scopes: it can call only on behalf of a signed-in user, whose access groups decide (D24), so it cannot use its own credentials to sidestep them. Its client-credentials token request is refused by Entra (the platform API requires assignment). Access groups and manifests may grant only what `platform_resources` lists (checks in the identity, onboarding and gateway stacks). The 5.2 roles `LLM.Invoke.All` and `MCP.Invoke.All` are disabled (Entra deletes only disabled roles) and are removed in a later release. For apps, mcp-gateway still trusts the platform's `MCP.Forward.All` and `x-client-app`; the per-server check for apps is APIM's. |
+| D26 | **New in 5.4.** The governance gateway `mcp-gateway` (repository `mcp-gateway`) runs on AKS behind an internal load balancer (`mcp_gateway_url`), and both paths go through it after APIM. APIM keeps its checks and exchanges the caller's token for a server token on the LLM path too (as D22); the gateway then runs four steps: (1) capture the full request to Event Hubs before any check, or to the `outbox` blob container, or refuse (D7), then its own kill switch (a ConfigMap: global, per server, model or app); (2) verify the server token itself and, for users, an access group that grants the server or model (the server token carries the user's groups at call time, so a revoke stops a user here even before their front token expires; groups that grant models are now assigned to the mcp-gateway API too); (3) policy: secrets and blocked phrases in prompts or tool arguments are refused, secrets and PII in answers redacted, tools classified read or write from the server's `readOnlyHint` with D12 on engine failure, denied tools hidden; (4) credentials: each MCP server's key from Key Vault, Azure OpenAI with the gateway's workload identity (`Cognitive Services OpenAI User`; the AKS subnets get the CognitiveServices service endpoint and the model account admits them). Every reply carries `x-gov-steps`. MCP servers without a `backend_url` in `gateway.tfvars` go through the gateway (`<mcp_gateway_url>/mcp/<server>`); DEV runs the internal server `platform-tools` there, and the echo stand-in stays as it was. |
 
 ## 3. Layout (D20)
 
@@ -112,9 +113,9 @@ Each stack owns the diagnostic settings and alerts of its own resources.
 ## 8. Open
 
 - **Private endpoints for production (D10):** module and wiring to be written when production is built.
-- **`mcp-gateway`:** service code outside this repo. DEV runs a stand-in: Envoy verifies the server token (D23) in front of an echo server. Recording the payload, policy check, upstream credential, MCP server call, result inspection and failing closed on those steps belong to the real service. The Varonis timeout test (G9) needs it.
+- **`mcp-gateway`:** built (D26, repository `mcp-gateway`) with built-in policy rules. Varonis is not wired in; the D12 rule for an engine that fails is in place, so the timeout test (G9) needs only the engine. One replica in DEV; the echo stand-in can be removed once nothing uses it.
 - **TLS between APIM and mcp-gateway:** the hop is HTTP inside the VNet and now carries a server token. The token is valid only for mcp-gateway and only APIM's subnet reaches it, but the real service should terminate TLS with a certificate from Key Vault.
-- **Per-server access in Entra:** one server-token audience for all MCP servers; which server and tool a caller may use is mcp-gateway's check. For apps, mcp-gateway sees only the platform's `MCP.Forward.All` and the app in `x-client-app`; the real service should check that app against the server's allowed apps too (APIM already does, D25).
+- **Per-server access in Entra:** one server-token audience for all MCP servers; which server and tool a caller may use is mcp-gateway's check. For apps, mcp-gateway sees only the platform's `MCP.Forward.All` and the app in `x-client-app`; mcp-gateway trusts APIM's per-server check for apps (D25).
 - **Remove the retired roles `LLM.Invoke.All` and `MCP.Invoke.All`** once no environment assigns them (D25).
 - **WAF and IP checks before APIM (diagram step 2):** needs Front Door Premium (D9), deferred.
 - **Front Door and the Claude connector sign-in (D9, G7):** deferred.

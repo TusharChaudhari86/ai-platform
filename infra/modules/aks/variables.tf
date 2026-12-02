@@ -151,6 +151,28 @@ variable "outbound_type" {
   }
 }
 
+variable "private_cluster_enabled" {
+  description = "API server only on a private endpoint. false exposes it publicly, limited to authorized_ip_ranges. Changing it replaces the cluster."
+  type        = bool
+  default     = true
+}
+
+variable "authorized_ip_ranges" {
+  description = "CIDRs allowed to reach a public API server. Ignored for a private cluster."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = var.private_cluster_enabled || length(var.authorized_ip_ranges) > 0
+    error_message = "A public API server needs at least one authorized_ip_ranges entry."
+  }
+
+  validation {
+    condition     = alltrue([for cidr in var.authorized_ip_ranges : can(cidrhost(cidr, 0))])
+    error_message = "authorized_ip_ranges must be CIDRs, such as 203.0.113.7/32."
+  }
+}
+
 variable "run_command_enabled" {
   description = "Allow `az aks command invoke`, the way to run kubectl against the private API server without a VPN or jump host."
   type        = bool

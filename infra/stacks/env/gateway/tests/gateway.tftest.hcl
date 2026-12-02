@@ -163,3 +163,35 @@ run "a_published_server_must_be_offered_to_apps" {
 
   expect_failures = [check.published_servers_are_offered]
 }
+
+run "servers_without_a_backend_and_llm_go_through_the_governance_gateway" {
+  command = plan
+
+  variables {
+    mcp_gateway_url    = "http://10.20.0.251"
+    mcp_servers        = { echo = { backend_url = "http://10.20.0.250" }, platform-tools = {} }
+    platform_resources = { llm_models = ["gpt-5-mini"], mcp_servers = ["echo", "platform-tools"] }
+  }
+
+  assert {
+    condition = (
+      output.stub.servers == { echo = "http://10.20.0.250", platform-tools = "http://10.20.0.251/mcp/platform-tools" } &&
+      keys(output.service.servers) == ["platform-tools"] &&
+      output.service.gateway_url == "http://10.20.0.251" &&
+      output.service.mcp_hub == "evh-mcp-exchanges"
+    )
+    error_message = "platform-tools goes to <gateway>/mcp/platform-tools; the service output lists only gatewayed servers."
+  }
+}
+
+run "a_gatewayed_server_needs_a_gateway" {
+  command = plan
+
+  variables {
+    mcp_servers        = { platform-tools = {} }
+    platform_resources = { llm_models = ["gpt-5-mini"], mcp_servers = ["platform-tools"] }
+    res_groups         = { MCP = { mcp_servers = ["platform-tools"] } }
+  }
+
+  expect_failures = [check.gatewayed_servers_have_a_gateway]
+}

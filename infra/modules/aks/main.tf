@@ -46,11 +46,21 @@ resource "azurerm_kubernetes_cluster" "this" {
   sku_tier            = var.sku_tier
   tags                = var.tags
 
-  # API server only on a private endpoint in the VNet.
-  private_cluster_enabled             = true
-  private_dns_zone_id                 = "System"
+  # API server on a private endpoint in the VNet, or (private_cluster_enabled =
+  # false) on a public endpoint admitted only from authorized_ip_ranges.
+  # Changing private_cluster_enabled replaces the cluster.
+  private_cluster_enabled             = var.private_cluster_enabled
+  private_dns_zone_id                 = var.private_cluster_enabled ? "System" : null
   private_cluster_public_fqdn_enabled = false
   run_command_enabled                 = var.run_command_enabled
+
+  dynamic "api_server_access_profile" {
+    for_each = var.private_cluster_enabled ? [] : [var.authorized_ip_ranges]
+
+    content {
+      authorized_ip_ranges = api_server_access_profile.value
+    }
+  }
 
   # Entra sign-in and Azure roles only; no local admin certificate.
   local_account_disabled            = true

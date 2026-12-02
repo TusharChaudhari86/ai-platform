@@ -86,3 +86,33 @@ variable "model_group_ids" {
     error_message = "Model names are letters, digits, dot, underscore and hyphen; group IDs are GUIDs."
   }
 }
+
+variable "gateway" {
+  description = <<-EOT
+    Send LLM calls to the governance gateway, mcp-gateway (plan D26), instead of
+    calling Azure OpenAI directly. APIM exchanges the caller's token for a
+    server token, as on the MCP path:
+    url: the gateway's LLM base inside the VNet, for example http://10.20.0.251/llm/openai;
+    forwarder_client_id: the platform API, whose federated credential trusts APIM's identity;
+    identity_client_id: APIM's user-assigned identity that signs the exchange;
+    gateway_identifier_uri: the mcp-gateway API server tokens are issued for.
+    null: APIM calls backend_url (Azure OpenAI) with its own managed identity.
+  EOT
+  type = object({
+    url                    = string
+    forwarder_client_id    = string
+    identity_client_id     = string
+    gateway_identifier_uri = string
+  })
+  default = null
+
+  validation {
+    condition = var.gateway == null || (
+      can(regex("^https?://", var.gateway.url)) &&
+      can(regex("^[0-9a-f-]{36}$", var.gateway.forwarder_client_id)) &&
+      can(regex("^[0-9a-f-]{36}$", var.gateway.identity_client_id)) &&
+      can(regex("^api://[a-z0-9-]+$", var.gateway.gateway_identifier_uri))
+    )
+    error_message = "gateway.url must be http(s); client IDs must be GUIDs; gateway_identifier_uri must look like api://<lowercase-name>."
+  }
+}

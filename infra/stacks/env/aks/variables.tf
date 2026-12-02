@@ -54,6 +54,12 @@ variable "aks_outbound_type" {
   default     = "loadBalancer"
 }
 
+variable "private_cluster_enabled" {
+  description = "API server only on a private endpoint. false exposes it publicly, admitted only from operator_ips. Changing it replaces the cluster."
+  type        = bool
+  default     = true
+}
+
 variable "run_command_enabled" {
   description = "Allow `az aks command invoke`, the way to run kubectl against the private API server without a VPN or jump host."
   type        = bool
@@ -89,7 +95,7 @@ variable "alerts_enabled" {
 }
 
 variable "mcp_gateway_identity_enabled" {
-  description = "Create mcp-gateway's workload identity and its rights (Key Vault secrets, MCP audit hub, outbox, telemetry). Needed once the real mcp-gateway runs on the cluster."
+  description = "Create mcp-gateway's workload identity and its rights (Key Vault secrets, MCP and LLM audit hubs, outbox, models, telemetry). Needed once the real mcp-gateway runs on the cluster."
   type        = bool
   default     = true
 }

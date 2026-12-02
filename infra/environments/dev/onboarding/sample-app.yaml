@@ -13,3 +13,4 @@ llm_models:
   - gpt-5-mini
 mcp_servers:
   - echo
+  - platform-tools
