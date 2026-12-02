@@ -8,7 +8,7 @@ The environment's API Management instance: the single entry point for LLM and MC
 | API Management | `apim-aiplat-dev-eus` | Developer tier in `snet-apim`, External mode. Gateway: `https://apim-aiplat-dev-eus.azure-api.net` |
 | Managed identity | `id-aiplat-apim-dev-eus` | User-assigned, on APIM; the platform API trusts it to sign token exchanges for mcp-gateway (federated credential in `gateway`) |
 | Diagnostic setting | `diag-aiplat-nonprod-eus` | Gateway logs to the zone workspace |
-| Alert | `alert-aiplat-apim5xx-dev-eus` | More than 5 server errors in 5 minutes |
+| Alert | `alert-aiplat-apim5xx-dev-eus` | More than 5 server errors in 5 minutes. Off in DEV (`alerts_enabled = false`) |
 
 Cost: Developer is about USD 50 a month plus about USD 4 for the IP, billed while idle. It is the cheapest tier that can sit in a VNet, which APIM needs to reach Azure OpenAI's and Event Hubs' firewalls and AKS. No SLA. Code defaults are Premium and Internal mode, for production.
 

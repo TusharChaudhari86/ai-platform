@@ -64,3 +64,16 @@ run "uat_gets_its_own_apim" {
     error_message = "UAT gets its own APIM instance."
   }
 }
+
+run "alerts_can_be_turned_off" {
+  command = plan
+
+  variables {
+    alerts_enabled = false
+  }
+
+  assert {
+    condition     = length(output.alerts) == 0
+    error_message = "alerts_enabled = false creates no alert rules (DEV)."
+  }
+}

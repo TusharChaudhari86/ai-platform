@@ -7,3 +7,7 @@ apim_virtual_network_type = "External"
 
 publisher_name  = "AI Platform (DEV)"
 publisher_email = "platform-owner@example.net"
+
+# No metric alerts in DEV: nothing here needs a page, and the portal's
+# metrics show the same signals when you look.
+alerts_enabled = false

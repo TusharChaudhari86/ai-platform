@@ -50,7 +50,8 @@ module "monitoring" {
   action_group_id           = local.zone_ids.action_group
   tags                      = local.tags
 
-  alerts = {
+  # Off in DEV (alerts_enabled = false); on by default for other environments.
+  alerts = { for key, alert in {
     apim-5xx = {
       scope            = module.apim.id
       description      = "APIM returned more than 5 server errors in 5 minutes."
@@ -60,5 +61,5 @@ module "monitoring" {
       threshold        = 5
       dimension        = { name = "GatewayResponseCodeCategory", values = ["5XX"] }
     }
-  }
+  } : key => alert if var.alerts_enabled }
 }

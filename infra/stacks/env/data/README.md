@@ -11,7 +11,7 @@ The environment's data services, with diagnostics and alerts for them.
 | Containers | `outbox`, `evidence` | `evidence` is immutable (1 day, unlocked in DEV; 365 days, locked by default) |
 | Azure OpenAI | `oai-aiplat-dev-eus` | No API keys. Admits the APIM subnet and, in DEV, `operator_ips` |
 | Model deployment | `gpt-5-mini` | GlobalStandard, 1,000 tokens per minute; pay per token |
-| Alerts | `alert-aiplat-<what>-dev-eus` | Azure OpenAI throttling, Event Hubs throttling, Event Hubs server errors |
+| Alerts | `alert-aiplat-<what>-dev-eus` | Azure OpenAI throttling, Event Hubs throttling, Event Hubs server errors. Off in DEV (`alerts_enabled = false`) |
 
 DEV-only choices in `environments/dev/data.tfvars`:
 - `operator_access_enabled = true`: operators may add secrets and call the model from their IPs. Off by default.

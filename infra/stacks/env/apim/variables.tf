@@ -27,3 +27,9 @@ variable "diagnostic_log_categories" {
   type        = list(string)
   default     = ["GatewayLogs"]
 }
+
+variable "alerts_enabled" {
+  description = "Create this stack's metric alerts (they email the zone's action group)."
+  type        = bool
+  default     = true
+}

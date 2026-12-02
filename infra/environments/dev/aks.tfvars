@@ -30,3 +30,7 @@ diagnostic_log_categories  = []
 # Where mcp-gateway runs on the cluster.
 mcp_gateway_namespace       = "mcp-gateway"
 mcp_gateway_service_account = "mcp-gateway"
+
+# No metric alerts in DEV: nothing here needs a page, and the portal's
+# metrics show the same signals when you look.
+alerts_enabled = false

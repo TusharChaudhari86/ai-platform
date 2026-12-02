@@ -94,3 +94,9 @@ variable "diagnostic_log_categories" {
     evidence_blobs = ["StorageWrite", "StorageDelete"]
   }
 }
+
+variable "alerts_enabled" {
+  description = "Create this stack's metric alerts (they email the zone's action group)."
+  type        = bool
+  default     = true
+}

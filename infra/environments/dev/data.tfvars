@@ -38,3 +38,7 @@ diagnostic_log_categories = {
   openai         = ["Audit"]
   evidence_blobs = ["StorageWrite", "StorageDelete"]
 }
+
+# No metric alerts in DEV: nothing here needs a page, and the portal's
+# metrics show the same signals when you look.
+alerts_enabled = false

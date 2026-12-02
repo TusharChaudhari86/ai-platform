@@ -78,7 +78,8 @@ module "monitoring" {
   action_group_id           = local.zone_ids.action_group
   tags                      = local.tags
 
-  alerts = {
+  # Off in DEV (alerts_enabled = false); on by default for other environments.
+  alerts = { for key, alert in {
     aks-nodenotready = {
       scope            = module.aks.id
       description      = "An AKS node has been NotReady for 15 minutes."
@@ -89,5 +90,5 @@ module "monitoring" {
       window_size      = "PT15M"
       dimension        = { name = "status2", values = ["NotReady"] }
     }
-  }
+  } : key => alert if var.alerts_enabled }
 }

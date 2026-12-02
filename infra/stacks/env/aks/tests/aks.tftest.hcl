@@ -98,3 +98,16 @@ run "uat_gets_its_own_cluster" {
     error_message = "UAT does not collide with DEV."
   }
 }
+
+run "alerts_can_be_turned_off" {
+  command = plan
+
+  variables {
+    alerts_enabled = false
+  }
+
+  assert {
+    condition     = length(output.alerts) == 0
+    error_message = "alerts_enabled = false creates no alert rules (DEV)."
+  }
+}

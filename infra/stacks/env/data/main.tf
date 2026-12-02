@@ -98,7 +98,8 @@ module "monitoring" {
   action_group_id           = local.zone_ids.action_group
   tags                      = local.tags
 
-  alerts = {
+  # Off in DEV (alerts_enabled = false); on by default for other environments.
+  alerts = { for key, alert in {
     openai-throttled = {
       scope            = module.openai.id
       description      = "Azure OpenAI throttled more than 5 requests in 5 minutes (quota or tokens-per-minute reached)."
@@ -124,5 +125,5 @@ module "monitoring" {
       aggregation      = "Total"
       threshold        = 0
     }
-  }
+  } : key => alert if var.alerts_enabled }
 }

@@ -10,7 +10,7 @@ The environment's private AKS cluster (plan D3) and the workload identity of `mc
 | Node resource group | `rg-aiplat-aksnodes-dev-eus` | Created and managed by AKS |
 | Managed identity | `id-aiplat-mcpgateway-dev-eus` | Federated to service account `mcp-gateway` in namespace `mcp-gateway` |
 | Its rights | — | Key Vault Secrets User; Event Hubs Data Sender on `evh-mcp-exchanges` only; Storage Blob Data Contributor on `outbox` only; Monitoring Metrics Publisher on App Insights |
-| Alert | `alert-aiplat-aksnodenotready-dev-eus` | A node NotReady for 15 minutes |
+| Alert | `alert-aiplat-aksnodenotready-dev-eus` | A node NotReady for 15 minutes. Off in DEV (`alerts_enabled = false`) |
 
 Cost: about USD 77 a month while running (node 50, disk 5, load balancer and IP 22). Stop it when idle:
 
