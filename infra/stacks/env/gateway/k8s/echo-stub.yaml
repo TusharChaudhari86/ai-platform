@@ -2,14 +2,16 @@
 #   envoy: the gateway's first step (sequence diagram step 7). Verifies the
 #          server token APIM obtained: Entra signature, issuer, expiry,
 #          audience = the mcp-gateway API, issued to the platform API
-#          (azp), and either a user's mcp.forward with MCP.Use (assigned
-#          user) or an app's MCP.Forward.All. Anything else gets 401 or
+#          (azp), and either a user's mcp.forward with an access group
+#          (RES) that grants the echo server, or an app's MCP.Forward.All.
+#          Anything else gets 401 or
 #          403 and never reaches the echo server. The token is removed after
 #          the check; selected claims are passed on as x-token-* headers.
 #   echo:  echoes every request back as JSON, so tests can see what arrived.
 #          Listens only for Envoy (the network policy admits Envoy's port only).
 # Deployed by ../deploy-stub.sh, which fills in __REGISTRY__, __LB_IP__,
-# __APIM_CIDR__, __TENANT_ID__, __GATEWAY_CLIENT_ID__ and __FORWARDER_CLIENT_ID__.
+# __APIM_CIDR__, __TENANT_ID__, __GATEWAY_CLIENT_ID__, __FORWARDER_CLIENT_ID__
+# and __ECHO_GROUPS_REGEX__ (the access groups that grant the echo server).
 #
 # It runs with NO Azure identity and no Kubernetes token: an echo server is
 # untrusted code that answers callers, and must never hold the mcp-gateway
@@ -90,12 +92,14 @@ data:
                                 - { header_name: x-token-oid, claim_name: oid }
                                 - { header_name: x-token-scp, claim_name: scp }
                                 - { header_name: x-token-roles, claim_name: roles }
+                                - { header_name: x-token-groups, claim_name: groups }
                           rules:
                             - match: { prefix: "/" }
                               requires: { provider_name: entra }
                       # 2. Obtained by the platform API (that is, by APIM), for
-                      #    an assigned user (mcp.forward and MCP.Use) or an app
-                      #    (MCP.Forward.All), or 403.
+                      #    a user in an access group that grants this server
+                      #    (mcp.forward and groups) or an app (MCP.Forward.All),
+                      #    or 403.
                       - name: envoy.filters.http.rbac
                         typed_config:
                           "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBAC
@@ -124,8 +128,8 @@ data:
                                                     - sourced_metadata:
                                                         metadata_matcher:
                                                           filter: envoy.filters.http.jwt_authn
-                                                          path: [{ key: jwt_payload }, { key: roles }]
-                                                          value: { list_match: { one_of: { string_match: { exact: MCP.Use } } } }
+                                                          path: [{ key: jwt_payload }, { key: groups }]
+                                                          value: { list_match: { one_of: { string_match: { safe_regex: { regex: "__ECHO_GROUPS_REGEX__" } } } } }
                                               - sourced_metadata:
                                                   metadata_matcher:
                                                     filter: envoy.filters.http.jwt_authn

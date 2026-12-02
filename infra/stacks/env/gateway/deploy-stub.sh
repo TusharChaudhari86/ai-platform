@@ -31,10 +31,24 @@ for id in "$TENANT_ID" "$GATEWAY_CLIENT_ID" "$FORWARDER_CLIENT_ID"; do
   [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "gateway stack output 'stub' lacks tenant or client IDs; apply the identity and gateway stacks first" >&2; exit 1; }
 done
 
+# Access groups that grant the echo server, as one anchored regex for Envoy.
+# None: no user gets through (fail closed); apps still do.
+ECHO_GROUPS="$(jq -r '(.server_group_ids.echo // []) | join(" ")' <<<"$STUB")"
+for id in $ECHO_GROUPS; do
+  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "server_group_ids.echo holds a value that is not a group ID" >&2; exit 1; }
+done
+if [[ -n "$ECHO_GROUPS" ]]; then
+  ECHO_GROUPS_REGEX="^($(tr ' ' '|' <<<"$ECHO_GROUPS"))\$"
+else
+  echo "No access group grants 'echo' (environments/$ENV_NAME/access.tfvars); users will get 403." >&2
+  ECHO_GROUPS_REGEX='^$'
+fi
+
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 sed -e "s|__REGISTRY__|$REGISTRY.azurecr.io|" -e "s|__LB_IP__|$LB_IP|" -e "s|__APIM_CIDR__|$APIM_CIDR|" \
   -e "s|__TENANT_ID__|$TENANT_ID|g" -e "s|__GATEWAY_CLIENT_ID__|$GATEWAY_CLIENT_ID|g" -e "s|__FORWARDER_CLIENT_ID__|$FORWARDER_CLIENT_ID|g" \
+  -e "s#__ECHO_GROUPS_REGEX__#$ECHO_GROUPS_REGEX#g" \
   "$HERE/k8s/echo-stub.yaml" >"$WORK/echo-stub.yaml"
 CONFIG_HASH="$(shasum -a 256 "$WORK/echo-stub.yaml" | cut -c1-16)"
 sed -i.bak "s|__ENVOY_CONFIG_HASH__|$CONFIG_HASH|" "$WORK/echo-stub.yaml" && rm "$WORK/echo-stub.yaml.bak"

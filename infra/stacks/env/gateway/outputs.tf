@@ -36,6 +36,7 @@ output "stub" {
     tenant_id             = var.tenant_id
     gateway_api_client_id = data.azuread_application.mcp_gateway_api.client_id
     forwarder_client_id   = data.azuread_application.platform_api.client_id
+    server_group_ids      = module.res_groups.mcp_server_group_ids
   }
 }
 
@@ -51,5 +52,6 @@ output "test" {
     forwarder_client_id   = data.azuread_application.platform_api.client_id
     kill_switch           = module.kill_switch.named_values
     mcp_calls_per_minute  = var.mcp_calls_per_minute
+    res_groups            = { for key, g in module.res_groups.groups : key => g.display_name }
   }
 }

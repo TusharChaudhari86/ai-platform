@@ -62,14 +62,12 @@ variable "token_exchange" {
     How APIM obtains server tokens for mcp-gateway:
     forwarder_client_id: the platform API, whose federated credential trusts APIM's identity;
     identity_client_id: APIM's user-assigned identity that signs the exchange;
-    gateway_identifier_uri: the mcp-gateway API server tokens are issued for;
-    user_role: role a user's server token must carry (the user is assigned to use MCP servers).
+    gateway_identifier_uri: the mcp-gateway API server tokens are issued for.
   EOT
   type = object({
     forwarder_client_id    = string
     identity_client_id     = string
     gateway_identifier_uri = string
-    user_role              = optional(string, "MCP.Use")
   })
 
   validation {
@@ -90,5 +88,19 @@ variable "calls_per_minute" {
   validation {
     condition     = var.calls_per_minute >= 1 && floor(var.calls_per_minute) == var.calls_per_minute
     error_message = "calls_per_minute must be a whole number of at least 1."
+  }
+}
+
+variable "server_group_ids" {
+  description = "For each MCP server, the access groups whose members may reach it. A user token needs one of them in its groups claim; app tokens are decided by MCP.Invoke.All. A server with no entry is closed to users."
+  type        = map(list(string))
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for server, ids in var.server_group_ids :
+      contains(keys(var.servers), server) && alltrue([for id in ids : can(regex("^[0-9a-f-]{36}$", id))])
+    ])
+    error_message = "server_group_ids keys must be servers in var.servers; group IDs are GUIDs."
   }
 }

@@ -72,3 +72,17 @@ variable "tokens_per_minute" {
     error_message = "tokens_per_minute must be at least 100."
   }
 }
+
+variable "model_group_ids" {
+  description = "For each model deployment, the access groups whose members may call it. A user token needs one of them in its groups claim; app tokens are decided by LLM.Invoke.All."
+  type        = map(list(string))
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for model, ids in var.model_group_ids :
+      can(regex("^[A-Za-z0-9._-]{1,64}$", model)) && alltrue([for id in ids : can(regex("^[0-9a-f-]{36}$", id))])
+    ])
+    error_message = "Model names are letters, digits, dot, underscore and hyphen; group IDs are GUIDs."
+  }
+}

@@ -3,13 +3,17 @@
 #   1. no front token: APIM answers 401;
 #   2. front token: APIM exchanges it on your behalf; the stand-in's Envoy
 #      verified a server token for the mcp-gateway API, issued to the platform
-#      API, for you; your token and the server token never reach the echo server;
+#      API, for you, carrying an access group (RES) that grants the server;
+#      your token and the server token never reach the echo server;
 #   3. the correlation ID APIM sent the gateway comes back to you;
 #   4. kill switch on: 503; off: 200 again;
 #   5. the gateway checks tokens itself: inside the pod, past the network
 #      policy, Envoy refuses no token and a forged token with 401;
 #   6. more calls than the per-minute limit: 429.
 # Tokens are decoded in memory and never printed.
+#
+# You must be in an access group that grants the server, for example:
+#   ../identity/grant_access.py <env> <you> MCP
 #
 # Usage: ./test-mcp.sh <env> [server]          (default server: echo)
 set -euo pipefail
@@ -30,6 +34,7 @@ GATEWAY_ID="$(jq -r .gateway_api_client_id <<<"$T")"
 FORWARDER_ID="$(jq -r .forwarder_client_id <<<"$T")"
 KILL="$(jq -r .kill_switch.global <<<"$T")"
 LIMIT="$(jq -r .mcp_calls_per_minute <<<"$T")"
+SERVER_GROUPS="$("$TF" "$ENV_NAME" gateway output -json stub | jq -c --arg s "$SERVER" '.server_group_ids[$s] // []')"
 ME="$(az ad signed-in-user show --query id -o tsv)"
 TOKEN="$(az account get-access-token --scope "$API_URI/mcp.invoke" --query accessToken -o tsv)"
 BODY='{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
@@ -51,7 +56,7 @@ check "server token audience is the mcp-gateway API" "$(seen x-token-aud)" "$GAT
 check "server token was issued to the platform API" "$(seen x-token-azp)" "$FORWARDER_ID"
 check "server token is for you" "$(seen x-token-oid)" "$ME"
 check "server token scope" "$(seen x-token-scp)" "mcp.forward"
-check "server token says you are assigned (MCP.Use)" "$(jq -r '.request.headers["x-token-roles"] // "" | if . == "" then "none" else (@base64d | fromjson | join(" ")) end' "$OUT/body")" "MCP.Use"
+check "server token carries an access group that grants $SERVER" "$(jq -r --argjson want "$SERVER_GROUPS" '.request.headers["x-token-groups"] // "" | if . == "" then "none" else (@base64d | fromjson | map(select(. as $g | $want | index($g))) | if length > 0 then "yes" else "no" end) end' "$OUT/body")" "yes"
 check "calling app (x-client-app) is the Azure CLI" "$(seen x-client-app)" "$AZURE_CLI_CLIENT_ID"
 check "no token reaches the echo server" "$(seen authorization)" "absent"
 check "spoofable x-aiplat-caller-id is gone" "$(seen x-aiplat-caller-id)" "absent"

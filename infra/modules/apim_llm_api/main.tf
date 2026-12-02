@@ -71,6 +71,15 @@ resource "azurerm_api_management_api_operation" "llm" {
   }
 }
 
+# "model|group" pairs between semicolons, for example ";gpt-5-mini|<id>;": the
+# policy looks for ";<model>|<group in the token>;". Model names cannot hold
+# either separator (validated here and in the policy).
+locals {
+  model_grants = ";${join("", flatten([
+    for model in sort(keys(var.model_group_ids)) : [for id in var.model_group_ids[model] : "${model}|${id};"]
+  ]))}"
+}
+
 resource "azurerm_api_management_api_policy" "llm" {
   api_name            = azurerm_api_management_api.llm.name
   api_management_name = var.api_management_name
@@ -85,5 +94,6 @@ resource "azurerm_api_management_api_policy" "llm" {
     logger_id             = azurerm_api_management_logger.llm_audit.name
     kill_switch_global    = var.kill_switch.global
     kill_switch_blocklist = var.kill_switch.blocklist
+    model_grants          = local.model_grants
   })
 }

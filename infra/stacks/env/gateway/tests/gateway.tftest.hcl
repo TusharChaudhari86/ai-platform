@@ -26,6 +26,15 @@ mock_provider "azuread" {
       client_id = "00000000-0000-0000-0000-0000000000c1"
     }
   }
+
+  mock_data "azuread_group" {
+    defaults = { object_id = "00000000-0000-0000-0000-00000000099f" }
+  }
+}
+
+override_data {
+  target = module.res_groups.data.azuread_group.this["MCP"]
+  values = { object_id = "00000000-0000-0000-0000-00000000022b" }
 }
 
 override_data {
@@ -47,6 +56,11 @@ variables {
   operator_object_ids = ["00000000-0000-0000-0000-0000000000a1"]
   operator_ips        = ["203.0.113.10"]
   mcp_servers         = { echo = { backend_url = "http://10.20.0.250" } }
+  res_groups = {
+    LLM = { llm_models = ["gpt-5-mini"] }
+    MCP = { mcp_servers = ["echo"] }
+    SSO = { sso_apps = ["ai-platform-poc"] }
+  }
 }
 
 run "apis_are_published_on_the_environment_apim" {
@@ -123,5 +137,18 @@ run "mcp_server_tokens_are_for_this_environments_gateway" {
       strcontains(module.mcp_api.policies["echo"], "{ \"client_id\", \"00000000-0000-0000-0000-0000000000c1\" }")
     )
     error_message = "APIM signs with its own identity as this environment's platform API, for this environment's gateway API."
+  }
+}
+
+run "apim_lets_users_reach_only_what_their_access_groups_grant" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(module.mcp_api.policies["echo"], "var allowed = &quot;00000000-0000-0000-0000-00000000022b&quot;.Split(',');") &&
+      output.stub.server_group_ids == { echo = ["00000000-0000-0000-0000-00000000022b"] } &&
+      output.test.res_groups == { LLM = "RES-AIPLAT-DEV-LLM", MCP = "RES-AIPLAT-DEV-MCP", SSO = "RES-AIPLAT-DEV-SSO" }
+    )
+    error_message = "The access groups are looked up by name; APIM and the stand-in get, per server, the groups that grant it."
   }
 }

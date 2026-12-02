@@ -16,10 +16,20 @@ Needs: `apim`, `data`, `identity`; for MCP calls also `aks` and a backend.
 
 | Caller | Front token (to APIM) | Server token (APIM to mcp-gateway) | How APIM gets it |
 |---|---|---|---|
-| User | `aud` platform API, `scp mcp.invoke` | `aud` mcp-gateway API, `scp mcp.forward`, `roles MCP.Use` (assigned users only), `oid` = the user, `azp` = platform API | On-behalf-of |
+| User | `aud` platform API, `scp mcp.invoke`, `groups` (access groups) | `aud` mcp-gateway API, `scp mcp.forward`, `groups` (access groups granting MCP servers), `oid` = the user, `azp` = platform API | On-behalf-of |
 | App | `aud` platform API, `roles MCP.Invoke.All` | `aud` mcp-gateway API, `roles MCP.Forward.All`, `azp` = platform API | Client credentials as the platform API; the app is named in `x-client-app` |
 
-APIM signs both requests with its user-assigned identity (federated credential), so no secret exists. If Entra refuses, or a user's server token lacks `MCP.Use` (the user is not assigned to the mcp-gateway API), APIM answers 403 and nothing reaches mcp-gateway. Entra issues on-behalf-of tokens to unassigned users too, which is why the role is checked. mcp-gateway must verify every server token itself (signature, issuer, audience, `azp`, scope and role) before doing anything else.
+APIM signs both requests with its user-assigned identity (federated credential), so no secret exists. If Entra refuses, APIM answers 403 and nothing reaches mcp-gateway. mcp-gateway must verify every server token itself (signature, issuer, audience, `azp`, scope and access group, or role for apps) before doing anything else.
+
+## Access groups (plan D24)
+
+A user reaches a model or MCP server only if their token's `groups` claim holds an access group that grants it (`environments/<env>/access.tfvars`, groups created by `identity`). APIM checks it on both paths before anything else; for MCP the stand-in checks the server token's groups again. Otherwise 403 `You have no access to model '<model>'` or `... MCP server <server>`. App tokens are decided by their app roles. This stack looks the groups up by name, so `identity` must be applied first.
+
+```bash
+# from infra/: grant, then revoke (takes effect with the user's next token)
+stacks/env/identity/grant_access.py dev jdoe@your-organisation LLM,MCP
+stacks/env/identity/grant_access.py dev jdoe@your-organisation LLM --remove
+```
 
 Values: `environments/<env>/gateway.tfvars`.
 
@@ -44,8 +54,8 @@ stacks/env/gateway/deploy-stub.sh dev apply
 stacks/env/gateway/deploy-stub.sh dev delete
 ```
 
-- Envoy checks Entra's signature, issuer, expiry, audience (mcp-gateway API), `azp` (platform API), and `mcp.forward` with `MCP.Use` (user) or `MCP.Forward.All` (app); otherwise 401 or 403. It fetches Entra's keys before it accepts traffic.
-- Envoy removes the token, then passes `x-token-aud`, `x-token-azp`, `x-token-oid`, `x-token-scp`, `x-token-roles` to the echo server so tests can see what was verified. Envoy sends list claims (`roles`) as base64-encoded JSON.
+- Envoy checks Entra's signature, issuer, expiry, audience (mcp-gateway API), `azp` (platform API), and `mcp.forward` with an access group that grants `echo` (user) or `MCP.Forward.All` (app); otherwise 401 or 403. `deploy-stub.sh` fills in the groups from the `stub` output; redeploy after changing which groups grant `echo`. It fetches Entra's keys before it accepts traffic.
+- Envoy removes the token, then passes `x-token-aud`, `x-token-azp`, `x-token-oid`, `x-token-scp`, `x-token-roles`, `x-token-groups` to the echo server so tests can see what was verified. Envoy sends list claims (`roles`, `groups`) as base64-encoded JSON.
 - It copies `echo-server:0.9.2` and `envoy:v1.39.6` into the zone registry on first use.
 - It runs with **no Azure identity and no Kubernetes token**, non-root, read-only, with the echo server's file, environment and host features off.
 - Internal load balancer at the address in `mcp_servers.echo`; a network policy admits only the APIM subnet, and only Envoy's port.
@@ -75,7 +85,8 @@ az apim nv update -g rg-aiplat-dev-eus --service-name apim-aiplat-dev-eus --name
 | 403 `does not grant ...` | Token lacks the scope or app role for that path |
 | 500 `PermissionDenied` from the model | APIM's role assignment has not propagated yet |
 | 500 or 504 on MCP | Stand-in not deployed, or AKS stopped |
-| MCP 403 `not assigned to use MCP servers` | User lacks `MCP.Use` on the mcp-gateway API (`identity`); takes up to 5 minutes to apply because server tokens are cached |
+| 403 `You have no access to model ...` or `... MCP server ...` | No access group in the token grants it: add the user with `grant_access.py`, then get a new token (the old one keeps its groups until it expires, about 1 hour) |
+| 403 `too many groups` | Token has a group overage (`_claim_names`); keep `group_membership_claims = ["ApplicationGroup"]` |
 | MCP 403 with `entraCode` 70021 or 700213 | Federated credential missing or not matching APIM's identity; apply `gateway` again |
 | MCP 502 `Could not obtain a token` | Entra unreachable from APIM |
 | MCP 401 from the stand-in | Envoy could not verify the server token: wrong audience or issuer in the stand-in; run `deploy-stub.sh` again after `identity` changes |

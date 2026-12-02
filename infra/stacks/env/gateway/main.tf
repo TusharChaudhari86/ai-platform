@@ -70,6 +70,16 @@ resource "azuread_application_federated_identity_credential" "apim_token_exchang
   subject        = data.azurerm_user_assigned_identity.apim_token_exchange.principal_id
 }
 
+# Access groups (RES) from the identity stack, looked up by name: which groups
+# grant which models and MCP servers comes from access.tfvars.
+module "res_groups" {
+  source = "../../../modules/res_groups"
+
+  create      = false
+  name_prefix = local.names.res_group_prefix
+  groups      = var.res_groups
+}
+
 module "kill_switch" {
   source = "../../../modules/apim_kill_switch"
 
@@ -91,6 +101,7 @@ module "llm_api" {
   event_hubs_namespace_name = local.names.event_hubs_namespace
   event_hub_name            = local.names.event_hubs["llm_requests"]
   tokens_per_minute         = var.llm_tokens_per_minute
+  model_group_ids           = module.res_groups.llm_model_group_ids
 }
 
 module "mcp_api" {
@@ -104,6 +115,7 @@ module "mcp_api" {
   audience_uri        = local.names.platform_api_uri
   kill_switch         = module.kill_switch.named_values
   servers             = var.mcp_servers
+  server_group_ids    = module.res_groups.mcp_server_group_ids
   calls_per_minute    = var.mcp_calls_per_minute
 
   token_exchange = {

@@ -12,6 +12,10 @@ variables {
   backend_url               = "https://oai-test.openai.azure.com/openai"
   event_hubs_namespace_name = "evhns-test"
   event_hub_name            = "evh-llm-requests"
+  model_group_ids = {
+    "gpt-5-mini"    = ["00000000-0000-0000-0000-00000000011a"]
+    "claude-sonnet" = ["00000000-0000-0000-0000-00000000011a", "00000000-0000-0000-0000-00000000044d"]
+  }
 }
 
 run "api_is_https_only_under_ai_llm" {
@@ -109,4 +113,41 @@ run "rejects_a_plain_http_backend" {
   }
 
   expect_failures = [var.backend_url]
+}
+
+run "users_reach_only_the_models_their_groups_grant" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, ";claude-sonnet|00000000-0000-0000-0000-00000000011a;claude-sonnet|00000000-0000-0000-0000-00000000044d;gpt-5-mini|00000000-0000-0000-0000-00000000011a;") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "MatchedParameters.GetValueOrDefault(&quot;deployment-id&quot;") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "Claims.ContainsKey(&quot;_claim_names&quot;)") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "You have no access to model ")
+    )
+    error_message = "A user token needs, in its groups claim, a group that grants the requested model (from the body or the deployment path); a group overage is refused, never guessed."
+  }
+}
+
+run "no_grants_means_no_user_reaches_a_model" {
+  command = plan
+
+  variables {
+    model_group_ids = {}
+  }
+
+  assert {
+    condition     = strcontains(azurerm_api_management_api_policy.llm.xml_content, "var grants = &quot;;&quot;;")
+    error_message = "Without grants the list is empty and every user call is refused (fail closed)."
+  }
+}
+
+run "rejects_a_bad_model_name" {
+  command = plan
+
+  variables {
+    model_group_ids = { "gpt;5" = ["00000000-0000-0000-0000-00000000011a"] }
+  }
+
+  expect_failures = [var.model_group_ids]
 }

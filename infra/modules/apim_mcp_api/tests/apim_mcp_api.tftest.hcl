@@ -18,6 +18,9 @@ variables {
     echo   = { backend_url = "http://10.20.0.250" }
     github = { backend_url = "http://10.20.0.251" }
   }
+  server_group_ids = {
+    echo = ["00000000-0000-0000-0000-00000000022b", "00000000-0000-0000-0000-00000000044d"]
+  }
 }
 
 run "one_api_per_server_under_ai_mcp" {
@@ -71,9 +74,10 @@ run "policy_fails_closed_without_a_server_token" {
 
   assert {
     condition = (
-      can(regex("(?s)<send-request.*<set-status code=\"502\".*<set-status code=\"403\".*AsJwt\\(\\).*MCP\\.Use.*<set-status code=\"403\".*<cache-store-value.*Bearer \" \\+ \\(string\\)context\\.Variables\\[\"serverToken\"\\]", azurerm_api_management_api_policy.mcp["echo"].xml_content))
+      can(regex("(?s)<send-request.*<set-status code=\"502\".*<set-status code=\"403\".*<cache-store-value.*Bearer \" \\+ \\(string\\)context\\.Variables\\[\"serverToken\"\\]", azurerm_api_management_api_policy.mcp["echo"].xml_content)) &&
+      !strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "MCP.Use")
     )
-    error_message = "Entra unreachable: 502; exchange refused: 403; user's server token without MCP.Use (not assigned): 403, never cached; only then is the server token set (diagram step 5)."
+    error_message = "Entra unreachable: 502; exchange refused: 403; only then is the server token set (diagram step 5)."
   }
 }
 
@@ -137,4 +141,36 @@ run "rejects_a_bad_server_name" {
   }
 
   expect_failures = [var.servers]
+}
+
+run "users_reach_only_the_servers_their_groups_grant" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "var allowed = &quot;00000000-0000-0000-0000-00000000022b,00000000-0000-0000-0000-00000000044d&quot;.Split(',');") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "Claims.ContainsKey(&quot;_claim_names&quot;)") &&
+      can(regex("(?s)You have no access to MCP server echo.*<rate-limit-by-key.*<send-request", azurerm_api_management_api_policy.mcp["echo"].xml_content))
+    )
+    error_message = "A user token needs a group that grants this server, checked before the rate limit and the token exchange; a group overage is refused."
+  }
+}
+
+run "a_server_no_group_grants_is_closed_to_users" {
+  command = plan
+
+  assert {
+    condition     = strcontains(azurerm_api_management_api_policy.mcp["github"].xml_content, "var allowed = &quot;&quot;.Split(',');")
+    error_message = "Without a granting group no user reaches the server (fail closed); apps still need MCP.Invoke.All."
+  }
+}
+
+run "rejects_grants_for_an_unknown_server" {
+  command = plan
+
+  variables {
+    server_group_ids = { jira = ["00000000-0000-0000-0000-00000000022b"] }
+  }
+
+  expect_failures = [var.server_group_ids]
 }

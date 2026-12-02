@@ -67,6 +67,6 @@ resource "azurerm_api_management_api_policy" "mcp" {
     forwarder_client_id               = var.token_exchange.forwarder_client_id
     token_exchange_identity_client_id = var.token_exchange.identity_client_id
     gateway_identifier_uri            = var.token_exchange.gateway_identifier_uri
-    user_role                         = var.token_exchange.user_role
+    server_group_ids                  = join(",", lookup(var.server_group_ids, each.key, []))
   })
 }

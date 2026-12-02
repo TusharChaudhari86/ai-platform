@@ -4,13 +4,14 @@
   1. kill switch, before anything else
   2. front token for the platform API; users need scp mcp.invoke, apps roles MCP.Invoke.All
   3. block list: caller client ID or this server's name
+  3a. users: an access group (RES) in the groups claim that grants this server;
+      apps: decided by step 2
   4. rate limit per caller app and user
   5. server token for mcp-gateway, signed with APIM's managed identity as the
      platform API (no secret): on-behalf-of for users, client credentials for
      apps (on-behalf-of works only for user tokens). Cached for at most 5 minutes.
-  6. fail closed: Entra unreachable 502, exchange refused 403; a user's server
-     token without the ${user_role} role (user not assigned) 403, never cached;
-     nothing is forwarded without a server token
+  6. fail closed: Entra unreachable 502, exchange refused 403; nothing is
+     forwarded without a server token
   7. forward server token, calling app, correlation ID; drop spoofable headers
   8. stream the result back unbuffered
 -->
@@ -53,6 +54,31 @@
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
           <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
           <set-body>{"error":"This caller or MCP server is blocked on the AI platform."}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <!-- Access groups (RES): a user reaches only the servers their groups grant. -->
+    <choose>
+      <when condition="@((bool)context.Variables[&quot;isUser&quot;] &amp;&amp; ((Jwt)context.Variables[&quot;jwt&quot;]).Claims.ContainsKey(&quot;_claim_names&quot;))">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
+          <set-body>{"error":"Your account is in too many groups for the token to list them; ask the platform team."}</set-body>
+        </return-response>
+      </when>
+      <when condition="@{
+        if (!(bool)context.Variables[&quot;isUser&quot;]) { return false; }
+        var jwt = (Jwt)context.Variables[&quot;jwt&quot;];
+        var allowed = &quot;${server_group_ids}&quot;.Split(',');
+        var groups = jwt.Claims.ContainsKey(&quot;groups&quot;) ? jwt.Claims[&quot;groups&quot;] : new string[0];
+        return !groups.Any(g =&gt; allowed.Contains(g));
+      }">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
+          <set-body>{"error":"You have no access to MCP server ${server}. Request the access group that grants it."}</set-body>
         </return-response>
       </when>
     </choose>
@@ -114,18 +140,6 @@
         </choose>
         <set-variable name="tokenBody" value="@(((IResponse)context.Variables[&quot;tokenResponse&quot;]).Body.As&lt;JObject&gt;())" />
         <set-variable name="serverToken" value="@((string)((JObject)context.Variables[&quot;tokenBody&quot;])[&quot;access_token&quot;])" />
-        <!-- Entra issues on-behalf-of tokens to unassigned users too; only
-             assigned users' tokens carry the role (diagram step 5). -->
-        <choose>
-          <when condition="@((bool)context.Variables[&quot;isUser&quot;] &amp;&amp; !((string)context.Variables[&quot;serverToken&quot;]).AsJwt().Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(',').Contains(&quot;${user_role}&quot;))">
-            <return-response>
-              <set-status code="403" reason="Forbidden" />
-              <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
-              <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
-              <set-body>{"error":"You are not assigned to use MCP servers."}</set-body>
-            </return-response>
-          </when>
-        </choose>
         <cache-store-value key="@((string)context.Variables[&quot;serverTokenKey&quot;])" value="@((string)context.Variables[&quot;serverToken&quot;])" duration="@(Math.Max(1, Math.Min(300, (int)((JObject)context.Variables[&quot;tokenBody&quot;])[&quot;expires_in&quot;] - 120)))" />
       </when>
     </choose>
