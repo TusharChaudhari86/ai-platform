@@ -84,3 +84,31 @@ run "a_manifest_with_both_client_id_and_create_registration_is_rejected" {
 
   expect_failures = [check.manifests_are_valid]
 }
+
+run "only_access_group_members_sign_in_to_an_sso_frontend" {
+  command = plan
+
+  variables {
+    sso_group_ids = { fixture-app = ["00000000-0000-0000-0000-00000000033c"] }
+  }
+
+  assert {
+    condition = (
+      azuread_service_principal.fixture["fixture-app"].app_role_assignment_required &&
+      keys(azuread_app_role_assignment.sso_group) == ["fixture-app/00000000-0000-0000-0000-00000000033c"] &&
+      azuread_app_role_assignment.sso_group["fixture-app/00000000-0000-0000-0000-00000000033c"].principal_object_id == "00000000-0000-0000-0000-00000000033c" &&
+      azuread_app_role_assignment.sso_group["fixture-app/00000000-0000-0000-0000-00000000033c"].app_role_id == "00000000-0000-0000-0000-000000000000"
+    )
+    error_message = "An SSO frontend requires assignment; the access groups that grant it are assigned (default access), so only their members can sign in."
+  }
+}
+
+run "an_sso_grant_for_an_app_that_is_not_an_sso_frontend_is_rejected" {
+  command = plan
+
+  variables {
+    sso_group_ids = { team-app = ["00000000-0000-0000-0000-00000000033c"] }
+  }
+
+  expect_failures = [azuread_app_role_assignment.sso_group]
+}

@@ -12,6 +12,8 @@ mcp_servers: [echo]              # MCP.Invoke.All when non-empty
 sso_redirect_uris: [https://app.example/callback]  # optional: SSO frontend, users' tokens get llm.invoke / mcp.invoke (admin consented)
 ```
 
+An SSO frontend the platform registers requires assignment: only members of the access groups that grant it (`sso_apps` in `environments/<env>/access.tfvars`, plan D24) can sign in. What they then reach (models, MCP servers) is decided by their other access groups. Apps that bring their own registration set "assignment required" themselves; the groups are still assigned.
+
 Adding or changing a file is the onboarding request; removing it takes the access away on the next apply.
 
 DEV onboards `aiplat-sample-app-dev`, a fixture the platform registers itself.

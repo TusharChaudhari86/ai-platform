@@ -13,3 +13,9 @@ variable "owner_object_ids" {
   type        = list(string)
   default     = []
 }
+
+variable "sso_group_ids" {
+  description = "For each SSO frontend (manifest name), the access groups whose members may sign in to it. An SSO frontend the platform registers requires assignment, so nobody else can."
+  type        = map(list(string))
+  default     = {}
+}

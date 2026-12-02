@@ -1,5 +1,9 @@
 # Mocked provider: no Entra sign-in, nothing created.
 mock_provider "azuread" {
+  mock_data "azuread_group" {
+    defaults = { object_id = "00000000-0000-0000-0000-00000000033c" }
+  }
+
   mock_data "azuread_service_principal" {
     defaults = { object_id = "00000000-0000-0000-0000-0000000000e1" }
   }
@@ -30,6 +34,7 @@ variables {
   operator_object_ids = ["00000000-0000-0000-0000-0000000000a1"]
   operator_ips        = ["203.0.113.10"]
   manifest_dir        = "../../../modules/app_onboarding/tests/manifests/good"
+  res_groups          = { SSO = { sso_apps = ["fixture-app"] } }
 }
 
 run "apps_from_manifests_get_their_roles" {
@@ -55,5 +60,14 @@ run "test_output_points_at_the_environment" {
       output.test.platform_api_uri == "api://aiplat-platform-api-dev"
     )
     error_message = "test-app.sh gets the environment's vault, gateway and API URI."
+  }
+}
+
+run "access_groups_that_grant_an_sso_frontend_may_sign_in" {
+  command = plan
+
+  assert {
+    condition     = module.res_groups.sso_app_group_ids == { fixture-app = ["00000000-0000-0000-0000-00000000033c"] }
+    error_message = "The SSO access group is looked up by name and handed to the onboarding module."
   }
 }

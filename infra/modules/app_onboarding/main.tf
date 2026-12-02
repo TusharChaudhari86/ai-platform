@@ -102,6 +102,9 @@ resource "azuread_service_principal" "fixture" {
 
   client_id = each.value.client_id
   owners    = var.owner_object_ids
+
+  # SSO frontend: only members of the access groups that grant it may sign in.
+  app_role_assignment_required = contains(keys(local.sso_apps), each.key)
 }
 
 # --- Applications that bring their own registration -------------------------------
@@ -139,4 +142,30 @@ resource "azuread_service_principal_delegated_permission_grant" "sso" {
   service_principal_object_id          = local.app_sp_object_ids[each.key]
   resource_service_principal_object_id = data.azuread_service_principal.platform_api.object_id
   claim_values                         = each.value.scopes
+}
+
+# --- SSO frontends: who may sign in -----------------------------------------------
+# The access groups (RES) that grant a frontend are assigned to it (default
+# access). Frontends the platform registers require assignment; apps that bring
+# their own registration set "assignment required" on their side.
+
+locals {
+  sso_group_assignments = merge([
+    for app, ids in var.sso_group_ids : { for id in ids : "${app}/${id}" => { app = app, group = id } }
+  ]...)
+}
+
+resource "azuread_app_role_assignment" "sso_group" {
+  for_each = local.sso_group_assignments
+
+  app_role_id         = "00000000-0000-0000-0000-000000000000"
+  principal_object_id = each.value.group
+  resource_object_id  = local.app_sp_object_ids[each.value.app]
+
+  lifecycle {
+    precondition {
+      condition     = contains(keys(local.sso_apps), each.value.app)
+      error_message = "Access group grants SSO app '${each.value.app}', which has no manifest with sso_redirect_uris."
+    }
+  }
 }
