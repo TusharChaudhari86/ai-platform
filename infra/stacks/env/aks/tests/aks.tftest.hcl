@@ -30,7 +30,7 @@ override_resource {
 }
 
 override_resource {
-  target          = module.mcp_gateway_identity.azurerm_user_assigned_identity.this
+  target          = module.mcp_gateway_identity[0].azurerm_user_assigned_identity.this
   override_during = plan
   values = {
     id           = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-aiplat-mcpgateway-dev-eus"
@@ -126,4 +126,17 @@ run "a_user_node_pool_needs_the_aks_user_subnet" {
   }
 
   expect_failures = [var.user_node_pool]
+}
+
+run "mcp_gateway_identity_can_wait_for_the_service" {
+  command = plan
+
+  variables {
+    mcp_gateway_identity_enabled = false
+  }
+
+  assert {
+    condition     = output.mcp_gateway_identity == null
+    error_message = "Without the real mcp-gateway, no workload identity or rights are created."
+  }
 }

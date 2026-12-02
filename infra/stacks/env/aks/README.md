@@ -8,7 +8,7 @@ The environment's private AKS cluster (plan D3) and the workload identity of `mc
 | AKS cluster | `aks-aiplat-dev-eus` | Kubernetes 1.36, Free tier, private API server, Entra and Azure RBAC only |
 | Node pool | `system` | 1 × `Standard_D2als_v6` (2 vCPU, 4 GB), scales to 2, 30 GB disk; runs workloads too in DEV |
 | Node resource group | `rg-aiplat-aksnodes-dev-eus` | Created and managed by AKS |
-| Managed identity | `id-aiplat-mcpgateway-dev-eus` | Federated to service account `mcp-gateway` in namespace `mcp-gateway` |
+| Managed identity | `id-aiplat-mcpgateway-dev-eus` | Federated to service account `mcp-gateway` in namespace `mcp-gateway`. **Not in DEV** until the real mcp-gateway exists (`mcp_gateway_identity_enabled = false`) |
 | Its rights | — | Key Vault Secrets User; Event Hubs Data Sender on `evh-mcp-exchanges` only; Storage Blob Data Contributor on `outbox` only; Monitoring Metrics Publisher on App Insights |
 | Alert | `alert-aiplat-aksnodenotready-dev-eus` | A node NotReady for 15 minutes. Off in DEV (`alerts_enabled = false`) |
 

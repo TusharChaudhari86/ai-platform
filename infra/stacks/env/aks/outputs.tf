@@ -9,12 +9,12 @@ output "aks" {
 }
 
 output "mcp_gateway_identity" {
-  description = "Client ID to put on the mcp-gateway service account (azure.workload.identity/client-id)."
-  value = {
-    client_id       = module.mcp_gateway_identity.client_id
+  description = "Client ID to put on the mcp-gateway service account (azure.workload.identity/client-id); null while mcp_gateway_identity_enabled is false."
+  value = var.mcp_gateway_identity_enabled ? {
+    client_id       = module.mcp_gateway_identity[0].client_id
     namespace       = var.mcp_gateway_namespace
     service_account = var.mcp_gateway_service_account
-  }
+  } : null
 }
 
 output "alerts" {

@@ -87,3 +87,9 @@ variable "alerts_enabled" {
   type        = bool
   default     = true
 }
+
+variable "mcp_gateway_identity_enabled" {
+  description = "Create mcp-gateway's workload identity and its rights (Key Vault secrets, MCP audit hub, outbox, telemetry). Needed once the real mcp-gateway runs on the cluster."
+  type        = bool
+  default     = true
+}

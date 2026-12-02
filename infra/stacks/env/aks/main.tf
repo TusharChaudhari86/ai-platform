@@ -43,9 +43,11 @@ module "aks" {
 }
 
 # mcp-gateway reads server credentials, sends MCP audit events, writes its
-# outbox and sends telemetry; nothing else.
+# outbox and sends telemetry; nothing else. Off until the service is deployed
+# (mcp_gateway_identity_enabled).
 module "mcp_gateway_identity" {
   source = "../../../modules/workload_identity"
+  count  = var.mcp_gateway_identity_enabled ? 1 : 0
 
   name                = local.names.identities.mcp_gateway
   resource_group_name = local.names.resource_group
@@ -91,4 +93,10 @@ module "monitoring" {
       dimension        = { name = "status2", values = ["NotReady"] }
     }
   } : key => alert if var.alerts_enabled }
+}
+
+# The identity became optional; existing environments keep theirs.
+moved {
+  from = module.mcp_gateway_identity
+  to   = module.mcp_gateway_identity[0]
 }
