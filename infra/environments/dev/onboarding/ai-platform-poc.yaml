@@ -1,0 +1,13 @@
+# One file per application (plan D2). A pull request adding or changing a file
+# is the onboarding request; applying the onboarding stack grants what it asks for.
+name: ai-platform-poc-dev
+owner: platform-owner@example.net
+description: This app is to do the POC for AI Platform.
+
+# The platform registers this app itself (no existing client ID).
+create_registration: true
+
+# What the app may call.
+llm: true
+mcp_servers:
+  - echo
