@@ -78,7 +78,7 @@ run "policy_enforces_the_platform_rules_in_order" {
       strcontains(azurerm_api_management_api_policy.llm.xml_content, "<audience>api://aiplat-platform-api-dev</audience>") &&
       strcontains(azurerm_api_management_api_policy.llm.xml_content, "tenant-id=\"00000000-0000-0000-0000-000000000002\"") &&
       strcontains(azurerm_api_management_api_policy.llm.xml_content, "llm.invoke") &&
-      strcontains(azurerm_api_management_api_policy.llm.xml_content, "LLM.Invoke.All") &&
+      !strcontains(azurerm_api_management_api_policy.llm.xml_content, "LLM.Invoke.All") &&
       strcontains(azurerm_api_management_api_policy.llm.xml_content, "tokens-per-minute=\"10000\"") &&
       strcontains(azurerm_api_management_api_policy.llm.xml_content, "<authentication-managed-identity resource=\"https://cognitiveservices.azure.com\" />") &&
       strcontains(azurerm_api_management_api_policy.llm.xml_content, "logger-id=\"llm-audit\"")
@@ -150,4 +150,26 @@ run "rejects_a_bad_model_name" {
   }
 
   expect_failures = [var.model_group_ids]
+}
+
+run "apps_reach_only_the_models_they_hold_a_role_for" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "roles.Any(r =&gt; r.StartsWith(&quot;LLM.Invoke.&quot;))") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, ".Contains(&quot;LLM.Invoke.&quot; + model)") &&
+      can(regex("(?s)This application has no access to model.*<azure-openai-token-limit", azurerm_api_management_api_policy.llm.xml_content))
+    )
+    error_message = "An app token needs some LLM.Invoke.<model> role to get in, and the role for the requested model before the token limit (D25)."
+  }
+}
+
+run "response_bodies_are_plain_text_for_xml" {
+  command = plan
+
+  assert {
+    condition     = length(regexall("<set-body>\\{[^}]*<[a-z]", azurerm_api_management_api_policy.llm.xml_content)) == 0
+    error_message = "A literal <...> inside a JSON body is an XML element to APIM, which rejects the policy."
+  }
 }

@@ -1,10 +1,12 @@
 <!--
   LLM path (plan D1). Order matters:
   1. kill switch (D13), before anything else
-  2. Entra token for the platform API; users need scp llm.invoke, apps roles LLM.Invoke.All (D15)
+  2. Entra token for the platform API; users need scp llm.invoke, apps at least
+     one LLM.Invoke.<model> role (D15, D25)
   3. per-caller block list (D13)
-  3a. users: an access group (RES) in the groups claim that grants the requested
-      model (body "model", or the deployment in the path); apps: decided by step 2
+  3a. the requested model (body "model", or the deployment in the path): users
+      need an access group (RES) in the groups claim that grants it (D24), apps
+      the role LLM.Invoke.<model> (D25)
   4. force store=false on chat completions; per-caller token limit
   5. call Azure OpenAI with APIM's own identity, never the caller's token
   6. audit record to the LLM audit event hub
@@ -30,11 +32,11 @@
     <set-variable name="callerId" value="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; return jwt.Claims.GetValueOrDefault(&quot;azp&quot;, jwt.Claims.GetValueOrDefault(&quot;appid&quot;, &quot;unknown&quot;)); }" />
     <set-variable name="userId" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;oid&quot;, &quot;&quot;))" />
     <choose>
-      <when condition="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; var scp = jwt.Claims.GetValueOrDefault(&quot;scp&quot;, &quot;&quot;).Split(' '); var roles = jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(','); return !(scp.Contains(&quot;llm.invoke&quot;) || roles.Contains(&quot;LLM.Invoke.All&quot;)); }">
+      <when condition="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; var scp = jwt.Claims.GetValueOrDefault(&quot;scp&quot;, &quot;&quot;).Split(' '); var roles = jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(','); return !(scp.Contains(&quot;llm.invoke&quot;) || roles.Any(r =&gt; r.StartsWith(&quot;LLM.Invoke.&quot;))); }">
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
-          <set-body>{"error":"The token does not grant llm.invoke or LLM.Invoke.All."}</set-body>
+          <set-body>{"error":"The token does not grant llm.invoke or an LLM.Invoke role for a model."}</set-body>
         </return-response>
       </when>
       <when condition="@(&quot;{{${kill_switch_blocklist}}}&quot;.Split(',').Select(v =&gt; v.Trim()).Contains((string)context.Variables[&quot;callerId&quot;]))">
@@ -45,7 +47,8 @@
         </return-response>
       </when>
     </choose>
-    <!-- Access groups (RES): a user reaches only the models their groups grant. -->
+    <!-- Users reach only the models their access groups (RES) grant; apps only
+         the models they hold an LLM.Invoke.<model> role for. -->
     <set-variable name="model" value="@{
       var fromPath = context.Request.MatchedParameters.GetValueOrDefault(&quot;deployment-id&quot;, &quot;&quot;);
       if (!string.IsNullOrEmpty(fromPath)) { return fromPath; }
@@ -72,6 +75,19 @@
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
           <set-body>@(new JObject(new JProperty("error", "You have no access to model '" + (string)context.Variables["model"] + "'. Request the access group that grants it.")).ToString(Newtonsoft.Json.Formatting.None))</set-body>
+        </return-response>
+      </when>
+      <when condition="@{
+        var jwt = (Jwt)context.Variables[&quot;jwt&quot;];
+        if (jwt.Claims.ContainsKey(&quot;scp&quot;)) { return false; }
+        var model = (string)context.Variables[&quot;model&quot;];
+        if (!System.Text.RegularExpressions.Regex.IsMatch(model, &quot;^[A-Za-z0-9._-]{1,64}$&quot;)) { return true; }
+        return !jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(',').Contains(&quot;LLM.Invoke.&quot; + model);
+      }">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-body>@(new JObject(new JProperty("error", "This application has no access to model '" + (string)context.Variables["model"] + "'. Its onboarding manifest must list it."), new JProperty("needs", "LLM.Invoke." + (string)context.Variables["model"])).ToString(Newtonsoft.Json.Formatting.None))</set-body>
         </return-response>
       </when>
     </choose>

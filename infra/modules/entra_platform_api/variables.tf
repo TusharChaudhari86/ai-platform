@@ -56,3 +56,15 @@ variable "group_membership_claims" {
     error_message = "group_membership_claims values are None, SecurityGroup, DirectoryRole, ApplicationGroup or All."
   }
 }
+
+variable "llm_models" {
+  description = "Model deployments applications may be granted; each gets the app role LLM.Invoke.<model>."
+  type        = list(string)
+  default     = []
+}
+
+variable "mcp_servers" {
+  description = "MCP servers applications may be granted; each gets the app role MCP.Invoke.<server>."
+  type        = list(string)
+  default     = []
+}

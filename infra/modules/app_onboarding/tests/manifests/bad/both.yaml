@@ -2,4 +2,4 @@ name: confused-app
 owner: team@contoso.com
 client_id: 11111111-1111-1111-1111-111111111111
 create_registration: true
-llm: true
+llm_models: [gpt-5-mini]

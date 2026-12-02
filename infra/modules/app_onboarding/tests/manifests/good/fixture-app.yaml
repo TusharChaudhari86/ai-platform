@@ -2,6 +2,6 @@ name: aiplat-test-fixture
 owner: owner@contoso.com
 description: Created by the platform.
 create_registration: true
-llm: true
+llm_models: [gpt-5-mini]
 mcp_servers: [echo]
 sso_redirect_uris: [http://localhost:8400/]

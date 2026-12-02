@@ -2,6 +2,13 @@
 # RES-AIPLAT-DEV-<KEY> and grants its members what is listed. Members are added
 # and removed by the access request process (stacks/env/identity/grant-access.py
 # in DEV), never by Terraform.
+# What the platform offers. Each entry becomes an app role on the platform API
+# (for example LLM.Invoke.gpt-5-mini, MCP.Invoke.echo) that onboarding manifests can ask for.
+platform_resources = {
+  llm_models  = ["gpt-5-mini"]
+  mcp_servers = ["echo"]
+}
+
 res_groups = {
   LLM = {
     description = "Chat models of the AI platform."

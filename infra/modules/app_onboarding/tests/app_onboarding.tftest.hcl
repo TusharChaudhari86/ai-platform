@@ -8,8 +8,8 @@ mock_provider "azuread" {
     defaults = {
       client_id = "00000000-0000-0000-0000-0000000000c1"
       app_role_ids = {
-        "LLM.Invoke.All" = "00000000-0000-0000-0000-0000000000d1"
-        "MCP.Invoke.All" = "00000000-0000-0000-0000-0000000000d2"
+        "LLM.Invoke.gpt-5-mini" = "00000000-0000-0000-0000-0000000000d1"
+        "MCP.Invoke.echo"       = "00000000-0000-0000-0000-0000000000d2"
       }
       oauth2_permission_scope_ids = {
         "llm.invoke" = "00000000-0000-0000-0000-0000000000f1"
@@ -23,6 +23,7 @@ variables {
   manifest_dir                = "tests/manifests/good"
   platform_api_identifier_uri = "api://aiplat-platform-api-dev"
   owner_object_ids            = ["00000000-0000-0000-0000-0000000000a1"]
+  platform_resources          = { llm_models = ["gpt-5-mini"], mcp_servers = ["echo"] }
 }
 
 run "fixtures_are_registered_and_real_apps_are_looked_up" {
@@ -32,22 +33,55 @@ run "fixtures_are_registered_and_real_apps_are_looked_up" {
     condition = (
       keys(azuread_application.fixture) == ["fixture-app"] &&
       azuread_application.fixture["fixture-app"].display_name == "aiplat-test-fixture" &&
-      keys(data.azuread_service_principal.existing) == ["team-app"]
+      toset(keys(data.azuread_service_principal.existing)) == toset(["team-app", "worker-app"])
     )
     error_message = "create_registration apps are created; client_id apps are looked up."
   }
 }
 
-run "roles_follow_the_manifest" {
+run "background_apps_get_one_role_per_model_and_server_listed" {
   command = plan
 
   assert {
     condition = (
-      toset(keys(azuread_app_role_assignment.grant)) == toset(["fixture-app/LLM.Invoke.All", "fixture-app/MCP.Invoke.All", "team-app/LLM.Invoke.All"]) &&
-      azuread_app_role_assignment.grant["fixture-app/MCP.Invoke.All"].app_role_id == "00000000-0000-0000-0000-0000000000d2"
+      toset(keys(azuread_app_role_assignment.grant)) == toset(["team-app/LLM.Invoke.gpt-5-mini", "worker-app/MCP.Invoke.echo"]) &&
+      azuread_app_role_assignment.grant["worker-app/MCP.Invoke.echo"].app_role_id == "00000000-0000-0000-0000-0000000000d2" &&
+      tolist(output.apps["team-app"].roles) == tolist(["LLM.Invoke.gpt-5-mini"])
     )
-    error_message = "llm grants LLM.Invoke.All; any MCP server grants MCP.Invoke.All; nothing else."
+    error_message = "Each model in llm_models and each server in mcp_servers is one app role; nothing else (D25)."
   }
+}
+
+run "sso_frontends_get_no_app_roles" {
+  command = plan
+
+  assert {
+    condition = (
+      length([for k in keys(azuread_app_role_assignment.grant) : k if startswith(k, "fixture-app/")]) == 0 &&
+      length(output.apps["fixture-app"].roles) == 0
+    )
+    error_message = "An SSO frontend acts only for signed-in users: scopes yes, app roles never (D25)."
+  }
+}
+
+run "the_old_llm_flag_is_rejected" {
+  command = plan
+
+  variables {
+    manifest_dir = "tests/manifests/legacy"
+  }
+
+  expect_failures = [check.manifests_are_valid]
+}
+
+run "a_manifest_asking_for_something_not_offered_is_rejected" {
+  command = plan
+
+  variables {
+    manifest_dir = "tests/manifests/unoffered"
+  }
+
+  expect_failures = [check.manifests_ask_for_offered_resources]
 }
 
 run "sso_frontends_get_redirect_scopes_and_consent" {

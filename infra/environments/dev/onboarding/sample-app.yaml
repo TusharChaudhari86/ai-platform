@@ -8,7 +8,8 @@ description: Test application that proves the onboarding path in DEV.
 # their own Entra registration and set client_id instead.
 create_registration: true
 
-# What the app may call.
-llm: true
+# What the app may call, as itself (no user): one app role per entry (plan D25).
+llm_models:
+  - gpt-5-mini
 mcp_servers:
   - echo

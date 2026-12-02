@@ -19,7 +19,7 @@ output "scope_ids" {
 }
 
 output "app_role_ids" {
-  description = "App role IDs by value."
+  description = "App role IDs by value, retired roles included."
   value       = local.app_role_ids
 }
 

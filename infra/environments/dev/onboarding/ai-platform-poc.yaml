@@ -7,8 +7,11 @@ description: This app is to do the POC for AI Platform.
 # The platform registers this app itself (no existing client ID).
 create_registration: true
 
-# What the app may call.
-llm: true
+# What the app may call. An SSO frontend calls only on behalf of a signed-in
+# user: it gets the matching delegated scopes, never app roles (plan D25), and
+# each user reaches what their access groups grant.
+llm_models:
+  - gpt-5-mini
 mcp_servers:
   - echo
 

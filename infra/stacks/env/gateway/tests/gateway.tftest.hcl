@@ -61,6 +61,7 @@ variables {
     MCP = { mcp_servers = ["echo"] }
     SSO = { sso_apps = ["ai-platform-poc"] }
   }
+  platform_resources = { llm_models = ["gpt-5-mini"], mcp_servers = ["echo"] }
 }
 
 run "apis_are_published_on_the_environment_apim" {
@@ -151,4 +152,14 @@ run "apim_lets_users_reach_only_what_their_access_groups_grant" {
     )
     error_message = "The access groups are looked up by name; APIM and the stand-in get, per server, the groups that grant it."
   }
+}
+
+run "a_published_server_must_be_offered_to_apps" {
+  command = plan
+
+  variables {
+    mcp_servers = { echo = { backend_url = "http://10.20.0.250" }, github = { backend_url = "http://10.20.0.251" } }
+  }
+
+  expect_failures = [check.published_servers_are_offered]
 }

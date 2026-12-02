@@ -74,7 +74,7 @@ variable "tokens_per_minute" {
 }
 
 variable "model_group_ids" {
-  description = "For each model deployment, the access groups whose members may call it. A user token needs one of them in its groups claim; app tokens are decided by LLM.Invoke.All."
+  description = "For each model deployment, the access groups whose members may call it. A user token needs one of them in its groups claim; app tokens need the role LLM.Invoke.<model> (D25)."
   type        = map(list(string))
   default     = {}
 

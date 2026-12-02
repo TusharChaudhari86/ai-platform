@@ -2,4 +2,4 @@ name: team-llm-only
 owner: team@contoso.com
 description: Brings its own registration.
 client_id: 11111111-1111-1111-1111-111111111111
-llm: true
+llm_models: [gpt-5-mini]

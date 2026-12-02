@@ -4,7 +4,7 @@ The Entra objects callers authenticate against: the platform API registration an
 
 ## What it guarantees
 
-- Delegated scopes `llm.invoke`, `mcp.invoke` (user tokens, `scp`); app roles `LLM.Invoke.All`, `MCP.Invoke.All` (app tokens, `roles`), plan D15.
+- Delegated scopes `llm.invoke`, `mcp.invoke` (user tokens, `scp`); app roles `LLM.Invoke.<model>` and `MCP.Invoke.<server>`, one per entry in `llm_models` and `mcp_servers` (app tokens, `roles`), plans D15 and D25. The 5.2 roles `LLM.Invoke.All` and `MCP.Invoke.All` are kept disabled, because Entra deletes only disabled roles.
 - Assignment required: only assigned users, apps and access-group members get a token.
 - Access groups (`assigned_group_ids`, from `res_groups`) are assigned by key and appear in the token's `groups` claim (`ApplicationGroup` by default: only groups assigned to this API, so no overage from unrelated groups). APIM decides per model and MCP server from that claim.
 - Scope and role IDs derive from their names, so re-creating the app keeps them.

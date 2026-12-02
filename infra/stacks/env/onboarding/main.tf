@@ -26,4 +26,5 @@ module "app_onboarding" {
   platform_api_identifier_uri = module.naming.env.platform_api_uri
   owner_object_ids            = var.operator_object_ids
   sso_group_ids               = module.res_groups.sso_app_group_ids
+  platform_resources          = var.platform_resources
 }

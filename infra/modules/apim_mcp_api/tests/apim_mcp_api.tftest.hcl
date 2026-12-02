@@ -43,7 +43,7 @@ run "policy_checks_the_front_token_before_anything_else" {
 
   assert {
     condition = (
-      can(regex("(?s){{kill-switch-global}}.*<validate-azure-ad-token.*mcp\\.invoke.*MCP\\.Invoke\\.All.*{{kill-switch-blocklist}}.*<rate-limit-by-key.*<authentication-managed-identity", azurerm_api_management_api_policy.mcp["echo"].xml_content)) &&
+      can(regex("(?s){{kill-switch-global}}.*<validate-azure-ad-token.*mcp\\.invoke.*MCP\\.Invoke\\.echo.*{{kill-switch-blocklist}}.*<rate-limit-by-key.*<authentication-managed-identity", azurerm_api_management_api_policy.mcp["echo"].xml_content)) &&
       strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "blocked.Contains(&quot;echo&quot;)") &&
       strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<rate-limit-by-key calls=\"60\" renewal-period=\"60\"")
     )
@@ -161,7 +161,7 @@ run "a_server_no_group_grants_is_closed_to_users" {
 
   assert {
     condition     = strcontains(azurerm_api_management_api_policy.mcp["github"].xml_content, "var allowed = &quot;&quot;.Split(',');")
-    error_message = "Without a granting group no user reaches the server (fail closed); apps still need MCP.Invoke.All."
+    error_message = "Without a granting group no user reaches the server (fail closed); apps still need MCP.Invoke.github."
   }
 }
 
@@ -173,4 +173,26 @@ run "rejects_grants_for_an_unknown_server" {
   }
 
   expect_failures = [var.server_group_ids]
+}
+
+run "apps_need_the_role_for_this_server" {
+  command = plan
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "roles.Contains(&quot;MCP.Invoke.echo&quot;)") &&
+      strcontains(azurerm_api_management_api_policy.mcp["github"].xml_content, "roles.Contains(&quot;MCP.Invoke.github&quot;)") &&
+      !strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "MCP.Invoke.All")
+    )
+    error_message = "Each server's API accepts only its own app role, MCP.Invoke.<server> (D25)."
+  }
+}
+
+run "response_bodies_are_plain_text_for_xml" {
+  command = plan
+
+  assert {
+    condition     = length(regexall("<set-body>\\{[^}]*<[a-z]", azurerm_api_management_api_policy.mcp["echo"].xml_content)) == 0
+    error_message = "A literal <...> inside a JSON body is an XML element to APIM, which rejects the policy."
+  }
 }

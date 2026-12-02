@@ -92,7 +92,7 @@ variable "calls_per_minute" {
 }
 
 variable "server_group_ids" {
-  description = "For each MCP server, the access groups whose members may reach it. A user token needs one of them in its groups claim; app tokens are decided by MCP.Invoke.All. A server with no entry is closed to users."
+  description = "For each MCP server, the access groups whose members may reach it. A user token needs one of them in its groups claim; app tokens need the role MCP.Invoke.<server> (D25). A server with no entry is closed to users."
   type        = map(list(string))
   default     = {}
 

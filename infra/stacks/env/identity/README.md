@@ -7,13 +7,15 @@ The environment's Entra objects: the access groups (RES), the platform API calle
 | Security groups | `RES-AIPLAT-DEV-LLM`, `-MCP`, `-SSO` | Access groups (plan D24), one per key in `environments/dev/access.tfvars`; the description lists what each grants. Members come from the access request process, never from Terraform |
 | App registration | `aiplat-platform-api-dev` | Platform API, `api://aiplat-platform-api-dev`, v2 tokens, access groups in the `groups` claim |
 | Delegated scopes | `llm.invoke`, `mcp.invoke` | User tokens carry them in `scp` (plan D15) |
-| App roles | `LLM.Invoke.All`, `MCP.Invoke.All` | App tokens carry them in `roles` |
+| App roles | `LLM.Invoke.<model>`, `MCP.Invoke.<server>` | One per entry in `platform_resources` (`access.tfvars`, plan D25); app tokens carry them in `roles`. `LLM.Invoke.All` and `MCP.Invoke.All` (plan 5.2) stay disabled until a later release removes them |
 | Service principal | `aiplat-platform-api-dev` | Assignment required; operators and all access groups are assigned (the assignment is what puts a group in the `groups` claim) |
 | App registration | `aiplat-vdi-client-dev` | Public client for developer tools, admin consent for both scopes |
 | Pre-authorization | Azure CLI | DEV only (`preauthorize_azure_cli = true`) |
 | App registration | `aiplat-mcp-gateway-dev` | mcp-gateway API, `api://aiplat-mcp-gateway-dev`, v2 tokens, access groups in the `groups` claim. Scope `mcp.forward` (admin only), app role `MCP.Forward.All` (apps) |
 | Service principal | `aiplat-mcp-gateway-dev` | Access groups granting MCP servers are assigned (so they appear in users' server tokens); the platform API holds `MCP.Forward.All`. Assignment required, which limits app-only tokens to the platform API |
 | Pre-authorization and consent | platform API | Only the platform API may exchange users' tokens for `mcp.forward`, without a prompt |
+
+A `check` fails the plan if an access group grants a model or MCP server missing from `platform_resources`.
 
 Owners are `operator_object_ids` from the zone values. "Assignment required" does not stop Entra issuing delegated (user) tokens for an API (tested in DEV, Free tier), so what a user may call is decided by the access groups in the token, checked by APIM and mcp-gateway. Group assignment and `ApplicationGroup` claims work on the Free tier (tested).
 

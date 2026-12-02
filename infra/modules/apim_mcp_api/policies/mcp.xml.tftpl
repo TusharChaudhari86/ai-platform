@@ -2,10 +2,11 @@
   MCP path for server "${server}" (sequence diagram, plans D7, D8, D13, D14, D15).
   The caller's front token ends here; mcp-gateway receives only a server token.
   1. kill switch, before anything else
-  2. front token for the platform API; users need scp mcp.invoke, apps roles MCP.Invoke.All
+  2. front token for the platform API; users need scp mcp.invoke, apps the role
+     MCP.Invoke.${server} for this server (D25)
   3. block list: caller client ID or this server's name
-  3a. users: an access group (RES) in the groups claim that grants this server;
-      apps: decided by step 2
+  3a. users: an access group (RES) in the groups claim that grants this server
+      (D24); apps: decided by step 2
   4. rate limit per caller app and user
   5. server token for mcp-gateway, signed with APIM's managed identity as the
      platform API (no secret): on-behalf-of for users, client credentials for
@@ -40,12 +41,12 @@
     <!-- User tokens carry delegated scopes; app tokens carry roles only. -->
     <set-variable name="isUser" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.ContainsKey(&quot;scp&quot;))" />
     <choose>
-      <when condition="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; var scp = jwt.Claims.GetValueOrDefault(&quot;scp&quot;, &quot;&quot;).Split(' '); var roles = jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(','); return !(scp.Contains(&quot;mcp.invoke&quot;) || roles.Contains(&quot;MCP.Invoke.All&quot;)); }">
+      <when condition="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; var scp = jwt.Claims.GetValueOrDefault(&quot;scp&quot;, &quot;&quot;).Split(' '); var roles = jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(','); return !(scp.Contains(&quot;mcp.invoke&quot;) || roles.Contains(&quot;MCP.Invoke.${server}&quot;)); }">
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
           <set-header name="x-correlation-id" exists-action="override"><value>@((string)context.Variables["correlationId"])</value></set-header>
-          <set-body>{"error":"The token does not grant mcp.invoke or MCP.Invoke.All."}</set-body>
+          <set-body>{"error":"The token does not grant mcp.invoke or MCP.Invoke.${server}."}</set-body>
         </return-response>
       </when>
       <when condition="@{ var blocked = &quot;{{${kill_switch_blocklist}}}&quot;.Split(',').Select(v =&gt; v.Trim()); return blocked.Contains((string)context.Variables[&quot;callerId&quot;]) || blocked.Contains(&quot;${server}&quot;); }">

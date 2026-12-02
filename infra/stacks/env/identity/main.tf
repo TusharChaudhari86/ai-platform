@@ -32,6 +32,21 @@ module "entra_platform_api" {
   assigned_group_ids            = module.res_groups.group_ids
   group_membership_claims       = var.group_membership_claims
   preauthorize_azure_cli        = var.preauthorize_azure_cli
+  llm_models                    = var.platform_resources.llm_models
+  mcp_servers                   = var.platform_resources.mcp_servers
+}
+
+# An access group may grant only what the platform offers.
+check "access_groups_grant_offered_resources" {
+  assert {
+    condition = alltrue(flatten([
+      for key, g in var.res_groups : [
+        [for m in g.llm_models : contains(var.platform_resources.llm_models, m)],
+        [for s in g.mcp_servers : contains(var.platform_resources.mcp_servers, s)],
+      ]
+    ]))
+    error_message = "An access group grants a model or MCP server missing from platform_resources in access.tfvars."
+  }
 }
 
 # Server tokens for mcp-gateway. The platform API is the forwarder: APIM holds

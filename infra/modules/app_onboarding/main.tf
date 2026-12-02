@@ -1,5 +1,8 @@
 # Onboarding from manifests (plan D2): each YAML file describes one application;
-# this module grants what it asks for as app roles on the platform API.
+# this module grants what it asks for. Background apps (no user) get one app role
+# per model and MCP server listed (D25). SSO frontends act only for signed-in
+# users: they get the delegated scopes, never app roles, so they cannot reach the
+# platform without a user whose access groups (D24) allow it.
 locals {
   manifest_files = fileset(var.manifest_dir, "*.yaml")
   manifests = {
@@ -14,13 +17,15 @@ locals {
       owner               = m.owner
       create_registration = try(m.create_registration, false)
       client_id           = try(m.client_id, null)
-      llm                 = try(m.llm, false)
-      mcp_servers         = try(m.mcp_servers, [])
-      sso_redirect_uris   = try(m.sso_redirect_uris, [])
-      # Delegated scopes an SSO frontend asks for on behalf of its users;
-      # they mirror the app roles (plan D15).
+      llm_models          = try(tolist(m.llm_models), [])
+      mcp_servers         = try(tolist(m.mcp_servers), [])
+      sso_redirect_uris   = try(tolist(m.sso_redirect_uris), [])
+      # Plan 5.2 manifests said `llm: true` (every model); refused, see the check.
+      legacy_llm = can(m.llm)
+      # Delegated scopes an SSO frontend asks for on behalf of its users. Which
+      # models and servers a user reaches is decided by their access groups.
       scopes = concat(
-        try(m.llm, false) ? ["llm.invoke"] : [],
+        length(try(m.llm_models, [])) > 0 ? ["llm.invoke"] : [],
         length(try(m.mcp_servers, [])) > 0 ? ["mcp.invoke"] : [],
       )
     }
@@ -28,12 +33,12 @@ locals {
 
   sso_apps = { for key, app in local.apps : key => app if length(app.sso_redirect_uris) > 0 }
 
-  # One assignment per app and platform role it needs.
+  # Background apps only: one assignment per model and MCP server they list.
   grants = merge([
     for key, app in local.apps : merge(
-      app.llm ? { "${key}/LLM.Invoke.All" = { app = key, role = "LLM.Invoke.All" } } : {},
-      length(app.mcp_servers) > 0 ? { "${key}/MCP.Invoke.All" = { app = key, role = "MCP.Invoke.All" } } : {},
-    )
+      { for model in app.llm_models : "${key}/LLM.Invoke.${model}" => { app = key, role = "LLM.Invoke.${model}" } },
+      { for server in app.mcp_servers : "${key}/MCP.Invoke.${server}" => { app = key, role = "MCP.Invoke.${server}" } },
+    ) if !contains(keys(local.sso_apps), key)
   ]...)
 }
 
@@ -45,9 +50,23 @@ check "manifests_are_valid" {
       can(regex("^[a-z][a-z0-9-]{2,60}$", app.name)) &&
       can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", app.owner)) &&
       (app.create_registration != (app.client_id != null)) &&
+      !app.legacy_llm &&
       alltrue([for uri in app.sso_redirect_uris : can(regex("^(https://|http://localhost[:/])", uri))])
     ])
-    error_message = "Each manifest needs a lowercase name, an owner email, exactly one of client_id or create_registration: true, and sso_redirect_uris that are https:// or http://localhost."
+    error_message = "Each manifest needs a lowercase name, an owner email, exactly one of client_id or create_registration: true, and sso_redirect_uris that are https:// or http://localhost. `llm: true` is replaced by `llm_models: [<deployment>, ...]`."
+  }
+}
+
+# An app may ask only for what the platform offers.
+check "manifests_ask_for_offered_resources" {
+  assert {
+    condition = alltrue(flatten([
+      for key, app in local.apps : [
+        [for model in app.llm_models : contains(var.platform_resources.llm_models, model)],
+        [for server in app.mcp_servers : contains(var.platform_resources.mcp_servers, server)],
+      ]
+    ]))
+    error_message = "A manifest lists a model or MCP server missing from platform_resources in access.tfvars."
   }
 }
 
@@ -122,10 +141,20 @@ locals {
   )
 }
 
-# --- Grants: app roles on the platform API (plan D15) -----------------------------
+# --- Grants: app roles on the platform API (plans D15, D25) -----------------------
+
+locals {
+  # Only roles the platform offers, so a bad manifest fails the check above
+  # instead of the plan.
+  offered_roles = concat(
+    [for m in var.platform_resources.llm_models : "LLM.Invoke.${m}"],
+    [for s in var.platform_resources.mcp_servers : "MCP.Invoke.${s}"],
+  )
+  offered_grants = { for k, g in local.grants : k => g if contains(local.offered_roles, g.role) }
+}
 
 resource "azuread_app_role_assignment" "grant" {
-  for_each = local.grants
+  for_each = local.offered_grants
 
   app_role_id         = data.azuread_application.platform_api.app_role_ids[each.value.role]
   principal_object_id = local.app_sp_object_ids[each.value.app]

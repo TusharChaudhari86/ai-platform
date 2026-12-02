@@ -1,16 +1,25 @@
 locals {
   # Delegated scopes (user tokens, `scp` claim) and app roles (app tokens,
-  # `roles` claim), plan D15. Entra rejects a scope and a role whose values
-  # differ only by case, so roles carry the `.All` suffix used for application
-  # permissions. IDs are derived from the names so they never change.
+  # `roles` claim), plan D15. Users: which models and servers is decided by
+  # access groups (D24). Apps: one role per model and per MCP server (D25), so an
+  # app reaches only what its manifest lists. Entra rejects a scope and a role
+  # whose values differ only by case; role values are capitalised and longer.
+  # IDs are derived from the names so they never change.
   scopes = {
     "llm.invoke" = { name = "Call LLMs", description = "Call language models through the AI platform." }
     "mcp.invoke" = { name = "Call MCP tools", description = "Call MCP tools through the AI platform." }
   }
-  app_roles = {
-    "LLM.Invoke.All" = { name = "Call LLMs", description = "Applications that may call language models through the AI platform." }
-    "MCP.Invoke.All" = { name = "Call MCP tools", description = "Applications that may call MCP tools through the AI platform." }
-  }
+  app_roles = merge(
+    { for m in var.llm_models : "LLM.Invoke.${m}" => { name = "Call model ${m}", description = "Applications that may call model deployment ${m} through the AI platform.", enabled = true } },
+    { for s in var.mcp_servers : "MCP.Invoke.${s}" => { name = "Call MCP server ${s}", description = "Applications that may call MCP server ${s} through the AI platform.", enabled = true } },
+    # Plan 5.2 roles that granted every model or every server. Entra deletes a
+    # role only once it is disabled, so they stay here disabled until a later
+    # release removes them; tokens no longer carry them.
+    {
+      "LLM.Invoke.All" = { name = "Call LLMs (retired)", description = "Retired: replaced by one LLM.Invoke.<model> role per model.", enabled = false }
+      "MCP.Invoke.All" = { name = "Call MCP tools (retired)", description = "Retired: replaced by one MCP.Invoke.<server> role per MCP server.", enabled = false }
+    },
+  )
   scope_ids    = { for k, _ in local.scopes : k => uuidv5("url", "${var.identifier_uri}/scope/${k}") }
   app_role_ids = { for k, _ in local.app_roles : k => uuidv5("url", "${var.identifier_uri}/role/${k}") }
 
@@ -57,7 +66,7 @@ resource "azuread_application" "platform_api" {
       display_name         = app_role.value.name
       description          = app_role.value.description
       allowed_member_types = ["Application"]
-      enabled              = true
+      enabled              = app_role.value.enabled
     }
   }
 }

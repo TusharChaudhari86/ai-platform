@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Proves an onboarded application can use the platform with an app token:
+# Proves an onboarded background application (no sso_redirect_uris; SSO frontends
+# get no app token, plan D25) can use the platform with an app token:
 #   1. creates a client secret that expires in 1 day and stores it only in
 #      Key Vault (never printed, never in Terraform state);
 #   2. signs in as the app (client credentials) for the platform API;

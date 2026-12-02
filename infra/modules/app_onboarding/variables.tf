@@ -19,3 +19,12 @@ variable "sso_group_ids" {
   type        = map(list(string))
   default     = {}
 }
+
+variable "platform_resources" {
+  description = "Model deployments and MCP servers the platform offers; manifests may ask only for these (one app role each on the platform API)."
+  type = object({
+    llm_models  = optional(list(string), [])
+    mcp_servers = optional(list(string), [])
+  })
+  default = {}
+}

@@ -11,6 +11,8 @@ variables {
     LLM = "00000000-0000-0000-0000-00000000011a"
     SSO = "00000000-0000-0000-0000-00000000033c"
   }
+  llm_models  = ["gpt-5-mini"]
+  mcp_servers = ["echo", "github"]
 }
 
 run "platform_api_is_single_tenant_with_its_uri" {
@@ -39,10 +41,15 @@ run "users_get_scopes_and_apps_get_roles" {
 
   assert {
     condition = (
-      toset([for r in azuread_application.platform_api.app_role : r.value]) == toset(["LLM.Invoke.All", "MCP.Invoke.All"]) &&
+      toset([for r in azuread_application.platform_api.app_role : r.value if r.enabled]) == toset(["LLM.Invoke.gpt-5-mini", "MCP.Invoke.echo", "MCP.Invoke.github"]) &&
       alltrue([for r in azuread_application.platform_api.app_role : r.allowed_member_types == toset(["Application"])])
     )
-    error_message = "App roles LLM.Invoke.All and MCP.Invoke.All for applications only (roles claim)."
+    error_message = "One app role per model and per MCP server, for applications only (roles claim, D25)."
+  }
+
+  assert {
+    condition     = toset([for r in azuread_application.platform_api.app_role : r.value if !r.enabled]) == toset(["LLM.Invoke.All", "MCP.Invoke.All"])
+    error_message = "The catch-all roles of plan 5.2 stay, disabled, until a later release removes them (Entra deletes only disabled roles)."
   }
 }
 
@@ -62,7 +69,11 @@ run "ids_are_stable" {
   command = plan
 
   assert {
-    condition     = output.scope_ids["llm.invoke"] == uuidv5("url", "api://aiplat-platform-api-dev/scope/llm.invoke")
+    condition = (
+      output.scope_ids["llm.invoke"] == uuidv5("url", "api://aiplat-platform-api-dev/scope/llm.invoke") &&
+      output.app_role_ids["MCP.Invoke.echo"] == uuidv5("url", "api://aiplat-platform-api-dev/role/MCP.Invoke.echo") &&
+      output.app_role_ids["LLM.Invoke.All"] == uuidv5("url", "api://aiplat-platform-api-dev/role/LLM.Invoke.All")
+    )
     error_message = "Scope IDs derive from the names, so re-creating the app keeps them."
   }
 }

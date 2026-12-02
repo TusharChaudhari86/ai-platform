@@ -28,3 +28,25 @@ variable "res_groups" {
     error_message = "Group keys are upper case letters, digits and hyphens (for example LLM); each group grants at least one model, MCP server or SSO app."
   }
 }
+
+variable "platform_resources" {
+  description = <<-EOT
+    Model deployments and MCP servers the platform offers. Each gets its own app
+    role on the platform API, LLM.Invoke.<model> and MCP.Invoke.<server>, which
+    onboarding manifests ask for (plan D25); access groups and manifests may grant
+    only what is listed here.
+  EOT
+  type = object({
+    llm_models  = optional(list(string), [])
+    mcp_servers = optional(list(string), [])
+  })
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for name in concat(var.platform_resources.llm_models, var.platform_resources.mcp_servers) :
+      can(regex("^[a-z0-9][a-z0-9._-]{0,63}$", name))
+    ])
+    error_message = "Model and MCP server names are lower case letters, digits, dots, underscores and hyphens (they become part of an app role value)."
+  }
+}

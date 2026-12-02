@@ -28,6 +28,7 @@ variables {
     MCP = { mcp_servers = ["echo"] }
     SSO = { sso_apps = ["ai-platform-poc"] }
   }
+  platform_resources = { llm_models = ["gpt-5-mini"], mcp_servers = ["echo"] }
 }
 
 run "platform_api_carries_the_environment" {
@@ -75,4 +76,23 @@ run "access_groups_are_named_for_the_environment" {
     )
     error_message = "Each access group is RES-AIPLAT-<ENV>-<KEY> and carries its grants, for grant-access.py."
   }
+}
+
+run "apps_get_one_role_per_offered_model_and_server" {
+  command = plan
+
+  assert {
+    condition     = toset([for r in module.entra_platform_api.app_role_ids : r]) == toset([for v in ["LLM.Invoke.gpt-5-mini", "MCP.Invoke.echo", "LLM.Invoke.All", "MCP.Invoke.All"] : uuidv5("url", "api://aiplat-platform-api-dev/role/${v}")])
+    error_message = "platform_resources becomes one app role per model and MCP server (D25), next to the retired catch-all roles."
+  }
+}
+
+run "an_access_group_may_grant_only_what_is_offered" {
+  command = plan
+
+  variables {
+    res_groups = { MCP = { mcp_servers = ["payroll"] } }
+  }
+
+  expect_failures = [check.access_groups_grant_offered_resources]
 }

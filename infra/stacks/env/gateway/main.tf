@@ -127,3 +127,12 @@ module "mcp_api" {
   # The policy signs exchanges with the credential; it must exist first.
   depends_on = [azuread_application_federated_identity_credential.apim_token_exchange]
 }
+
+# Apps reach an MCP server only with its role MCP.Invoke.<server>, which exists
+# only for servers listed in platform_resources (access.tfvars).
+check "published_servers_are_offered" {
+  assert {
+    condition     = alltrue([for name in keys(var.mcp_servers) : contains(var.platform_resources.mcp_servers, name)])
+    error_message = "An MCP server in gateway.tfvars is missing from platform_resources.mcp_servers in access.tfvars."
+  }
+}

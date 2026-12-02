@@ -17,7 +17,9 @@ Needs: `apim`, `data`, `identity`; for MCP calls also `aks` and a backend.
 | Caller | Front token (to APIM) | Server token (APIM to mcp-gateway) | How APIM gets it |
 |---|---|---|---|
 | User | `aud` platform API, `scp mcp.invoke`, `groups` (access groups) | `aud` mcp-gateway API, `scp mcp.forward`, `groups` (access groups granting MCP servers), `oid` = the user, `azp` = platform API | On-behalf-of |
-| App | `aud` platform API, `roles MCP.Invoke.All` | `aud` mcp-gateway API, `roles MCP.Forward.All`, `azp` = platform API | Client credentials as the platform API; the app is named in `x-client-app` |
+| App | `aud` platform API, `roles MCP.Invoke.<server>` (plan D25) | `aud` mcp-gateway API, `roles MCP.Forward.All`, `azp` = platform API | Client credentials as the platform API; the app is named in `x-client-app` |
+
+A `check` fails the plan if a server in `mcp_servers` is missing from `platform_resources` in `access.tfvars`: no app could hold its role.
 
 APIM signs both requests with its user-assigned identity (federated credential), so no secret exists. If Entra refuses, APIM answers 403 and nothing reaches mcp-gateway. mcp-gateway must verify every server token itself (signature, issuer, audience, `azp`, scope and access group, or role for apps) before doing anything else.
 

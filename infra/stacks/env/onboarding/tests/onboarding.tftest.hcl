@@ -12,8 +12,8 @@ mock_provider "azuread" {
     defaults = {
       client_id = "00000000-0000-0000-0000-0000000000c1"
       app_role_ids = {
-        "LLM.Invoke.All" = "00000000-0000-0000-0000-0000000000d1"
-        "MCP.Invoke.All" = "00000000-0000-0000-0000-0000000000d2"
+        "LLM.Invoke.gpt-5-mini" = "00000000-0000-0000-0000-0000000000d1"
+        "MCP.Invoke.echo"       = "00000000-0000-0000-0000-0000000000d2"
       }
       oauth2_permission_scope_ids = {
         "llm.invoke" = "00000000-0000-0000-0000-0000000000f1"
@@ -35,6 +35,7 @@ variables {
   operator_ips        = ["203.0.113.10"]
   manifest_dir        = "../../../modules/app_onboarding/tests/manifests/good"
   res_groups          = { SSO = { sso_apps = ["fixture-app"] } }
+  platform_resources  = { llm_models = ["gpt-5-mini"], mcp_servers = ["echo"] }
 }
 
 run "apps_from_manifests_get_their_roles" {
@@ -42,11 +43,12 @@ run "apps_from_manifests_get_their_roles" {
 
   assert {
     condition = (
-      toset(keys(output.apps)) == toset(["fixture-app", "team-app"]) &&
-      toset(output.apps["fixture-app"].roles) == toset(["LLM.Invoke.All", "MCP.Invoke.All"]) &&
-      tolist(output.apps["team-app"].roles) == tolist(["LLM.Invoke.All"])
+      toset(keys(output.apps)) == toset(["fixture-app", "team-app", "worker-app"]) &&
+      length(output.apps["fixture-app"].roles) == 0 &&
+      tolist(output.apps["team-app"].roles) == tolist(["LLM.Invoke.gpt-5-mini"]) &&
+      tolist(output.apps["worker-app"].roles) == tolist(["MCP.Invoke.echo"])
     )
-    error_message = "Each manifest becomes an app with exactly the roles it asks for."
+    error_message = "Each background app gets exactly the roles its manifest lists; the SSO frontend gets none."
   }
 }
 
