@@ -13,6 +13,8 @@ mcp_servers:
   - echo
 
 # SSO frontend: signs users in through Entra and calls the platform with their
-# token. Gets this redirect, the delegated scopes matching the above, and admin consent.
+# token. Gets these redirects, the delegated scopes matching the above, and admin consent.
+# 8400: the sandbox notebook; 8500: the sandbox UI.
 sso_redirect_uris:
   - http://localhost:8400/
+  - http://localhost:8500/auth/callback
