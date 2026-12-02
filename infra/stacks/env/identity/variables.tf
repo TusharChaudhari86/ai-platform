@@ -5,3 +5,9 @@ variable "preauthorize_azure_cli" {
   type        = bool
   default     = false
 }
+
+variable "group_membership_claims" {
+  description = "Which groups the platform and mcp-gateway tokens carry in the groups claim. ApplicationGroup: only the access groups assigned to the API."
+  type        = list(string)
+  default     = ["ApplicationGroup"]
+}

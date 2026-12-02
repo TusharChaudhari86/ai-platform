@@ -29,7 +29,7 @@ variable "owner_object_ids" {
 }
 
 variable "assigned_principal_object_ids" {
-  description = "Users or groups that may use the platform (default access). Assignment is required for everyone."
+  description = "Users (operators) that may get a platform token directly (default access). Assignment is required for everyone."
   type        = list(string)
   default     = []
 }
@@ -38,4 +38,21 @@ variable "preauthorize_azure_cli" {
   description = "Let the Azure CLI request tokens for the platform API without a consent prompt, for testing from a laptop. Off for production."
   type        = bool
   default     = false
+}
+
+variable "assigned_group_ids" {
+  description = "Access groups by key (for example LLM = <object ID>); their members may get a platform token. Keys must be known at plan time."
+  type        = map(string)
+  default     = {}
+}
+
+variable "group_membership_claims" {
+  description = "Which groups go in the token's groups claim. ApplicationGroup: only groups assigned to the platform API, so unrelated groups never cause an overage."
+  type        = list(string)
+  default     = ["ApplicationGroup"]
+
+  validation {
+    condition     = alltrue([for c in var.group_membership_claims : contains(["None", "SecurityGroup", "DirectoryRole", "ApplicationGroup", "All"], c)])
+    error_message = "group_membership_claims values are None, SecurityGroup, DirectoryRole, ApplicationGroup or All."
+  }
 }

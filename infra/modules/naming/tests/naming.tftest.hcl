@@ -61,6 +61,7 @@ run "env_names_follow_caf" {
       output.env.mcp_gateway_api == "aiplat-mcp-gateway-dev" &&
       output.env.mcp_gateway_api_uri == "api://aiplat-mcp-gateway-dev" &&
       output.env.token_exchange_credential == "apim-token-exchange" &&
+      output.env.res_group_prefix == "RES-AIPLAT-DEV" &&
       format(output.env.alert_format, "apim5xx") == "alert-aiplat-apim5xx-dev-eus"
     )
     error_message = "Entra or alert names do not match the naming table."
@@ -110,6 +111,7 @@ run "uat_shares_the_zone_and_differs_from_dev" {
       output.env.evidence_storage == "staiplatevuateus" &&
       output.env.platform_api == "aiplat-platform-api-uat" &&
       output.env.mcp_gateway_api_uri == "api://aiplat-mcp-gateway-uat" &&
+      output.env.res_group_prefix == "RES-AIPLAT-UAT" &&
       output.env.identities.apim == "id-aiplat-apim-uat-eus"
     )
     error_message = "UAT shares zone resources and has its own environment names."

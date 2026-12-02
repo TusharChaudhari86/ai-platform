@@ -15,5 +15,5 @@ output "scope_ids" {
 
 output "app_role_ids" {
   description = "App role IDs by value."
-  value       = { (local.role_value) = local.role_id, (local.user_role_value) = local.user_role_id }
+  value       = { (local.role_value) = local.role_id }
 }

@@ -6,7 +6,7 @@ The Entra registration mcp-gateway's server tokens are issued for. A caller's to
 
 - Delegated scope `mcp.forward` (admin consent only) for users' server tokens, obtained by on-behalf-of.
 - App role `MCP.Forward.All` for app callers' server tokens: APIM obtains them as the forwarder (client credentials), because on-behalf-of works only for user tokens.
-- User role `MCP.Use`, given to `assigned_principal_object_ids`. Entra issues on-behalf-of tokens for this API to unassigned users too ("assignment required" does not stop delegated tokens for an API; tested), so APIM answers 403 when a user's server token lacks `MCP.Use`, and mcp-gateway checks it again. Groups can hold the role with Entra ID P1.
+- Access groups (`assigned_group_ids`, the groups granting MCP servers) are assigned and appear in users' server tokens' `groups` claim (`ApplicationGroup` by default). Entra issues on-behalf-of tokens for this API to unassigned users too ("assignment required" does not stop delegated tokens for an API; tested), so mcp-gateway decides from the groups claim which servers a user may reach, and APIM checks the same groups on the caller's token first.
 - Assignment required: only assigned apps (the forwarder) get app-only tokens.
 - Only the forwarder (the platform API) is pre-authorized and admin-consented, so no consent prompt appears.
 - v2 tokens: the audience is the client ID and the issuer is `https://login.microsoftonline.com/<tenant>/v2.0`.

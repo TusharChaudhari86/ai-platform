@@ -26,6 +26,9 @@ resource "azuread_application" "platform_api" {
   sign_in_audience = "AzureADMyOrg"
   owners           = var.owner_object_ids
 
+  # Access groups in the `groups` claim; APIM decides per model and MCP server.
+  group_membership_claims = var.group_membership_claims
+
   api {
     requested_access_token_version = 2
 
@@ -69,6 +72,16 @@ resource "azuread_service_principal" "platform_api" {
 # Default access for the listed users or groups.
 resource "azuread_app_role_assignment" "user" {
   for_each = toset(var.assigned_principal_object_ids)
+
+  app_role_id         = "00000000-0000-0000-0000-000000000000"
+  principal_object_id = each.value
+  resource_object_id  = azuread_service_principal.platform_api.object_id
+}
+
+# Access groups: their members may get a platform token; which models and MCP
+# servers they reach is decided by APIM from the `groups` claim.
+resource "azuread_app_role_assignment" "group" {
+  for_each = var.assigned_group_ids
 
   app_role_id         = "00000000-0000-0000-0000-000000000000"
   principal_object_id = each.value

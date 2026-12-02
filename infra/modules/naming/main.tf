@@ -85,6 +85,10 @@ locals {
 
     # Federated credential on the platform API that trusts APIM's identity.
     token_exchange_credential = "apim-token-exchange"
+
+    # Entra security groups that grant access to platform resources (models,
+    # MCP servers, SSO frontends): <prefix>-<KEY>, for example RES-AIPLAT-DEV-LLM.
+    res_group_prefix = "RES-${upper(local.w)}-${upper(coalesce(local.e, "none"))}"
   }
 
   env_rg      = "${local.sub}/resourceGroups/${local.env_names.resource_group}"

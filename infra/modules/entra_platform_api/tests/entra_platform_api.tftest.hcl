@@ -7,6 +7,10 @@ variables {
   vdi_client_name               = "aiplat-vdi-client-dev"
   owner_object_ids              = ["00000000-0000-0000-0000-0000000000a1"]
   assigned_principal_object_ids = ["00000000-0000-0000-0000-0000000000a1"]
+  assigned_group_ids = {
+    LLM = "00000000-0000-0000-0000-00000000011a"
+    SSO = "00000000-0000-0000-0000-00000000033c"
+  }
 }
 
 run "platform_api_is_single_tenant_with_its_uri" {
@@ -73,6 +77,51 @@ run "only_assigned_callers_get_tokens" {
     )
     error_message = "Assignment is required; the listed principals are assigned."
   }
+}
+
+run "access_groups_are_assigned_by_key" {
+  command = plan
+
+  assert {
+    condition = (
+      keys(azuread_app_role_assignment.group) == ["LLM", "SSO"] &&
+      azuread_app_role_assignment.group["LLM"].principal_object_id == "00000000-0000-0000-0000-00000000011a" &&
+      azuread_app_role_assignment.group["LLM"].app_role_id == "00000000-0000-0000-0000-000000000000"
+    )
+    error_message = "Members of any access group may get a platform token (default access); keys are static so new groups plan cleanly."
+  }
+}
+
+run "tokens_carry_the_assigned_groups_by_default" {
+  command = plan
+
+  assert {
+    condition     = azuread_application.platform_api.group_membership_claims == toset(["ApplicationGroup"])
+    error_message = "Only groups assigned to the platform API go in the groups claim: no overage from unrelated groups."
+  }
+}
+
+run "group_claims_can_be_widened" {
+  command = plan
+
+  variables {
+    group_membership_claims = ["SecurityGroup"]
+  }
+
+  assert {
+    condition     = azuread_application.platform_api.group_membership_claims == toset(["SecurityGroup"])
+    error_message = "group_membership_claims is passed through."
+  }
+}
+
+run "rejects_an_unknown_group_claim" {
+  command = plan
+
+  variables {
+    group_membership_claims = ["Everything"]
+  }
+
+  expect_failures = [var.group_membership_claims]
 }
 
 run "vdi_client_is_public_and_consented" {

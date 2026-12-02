@@ -21,3 +21,8 @@ output "mcp_gateway_api" {
     forwarder_client_id = module.entra_platform_api.client_id
   }
 }
+
+output "res_groups" {
+  description = "Access groups by key: name, object ID and what each grants. grant-access.py reads it."
+  value       = module.res_groups.groups
+}

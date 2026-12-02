@@ -5,18 +5,14 @@
 locals {
   # Users' server tokens (on-behalf-of) carry the scope in `scp`; app callers'
   # server tokens (client credentials, as the forwarder) carry the role.
+  # Which users may reach which server is decided by access groups in the
+  # `groups` claim: Entra issues on-behalf-of tokens for this API to unassigned
+  # users too, so assignment alone cannot decide it.
   scope_value = "mcp.forward"
   role_value  = "MCP.Forward.All"
 
-  # Assigned users' server tokens also carry this role. Entra issues
-  # on-behalf-of tokens for this API to unassigned users too ("assignment
-  # required" does not stop delegated tokens for an API), so APIM and
-  # mcp-gateway refuse a user's server token without it (diagram step 5).
-  user_role_value = "MCP.Use"
-
-  scope_id     = uuidv5("url", "${var.identifier_uri}/scope/${local.scope_value}")
-  role_id      = uuidv5("url", "${var.identifier_uri}/role/${local.role_value}")
-  user_role_id = uuidv5("url", "${var.identifier_uri}/role/${local.user_role_value}")
+  scope_id = uuidv5("url", "${var.identifier_uri}/scope/${local.scope_value}")
+  role_id  = uuidv5("url", "${var.identifier_uri}/role/${local.role_value}")
 }
 
 resource "azuread_application" "this" {
@@ -24,6 +20,9 @@ resource "azuread_application" "this" {
   identifier_uris  = [var.identifier_uri]
   sign_in_audience = "AzureADMyOrg"
   owners           = var.owner_object_ids
+
+  # Access groups in users' server tokens; mcp-gateway checks them per server.
+  group_membership_claims = var.group_membership_claims
 
   api {
     # v2 tokens: audience is the client ID, issuer ends in /v2.0.
@@ -37,15 +36,6 @@ resource "azuread_application" "this" {
       admin_consent_description  = "Forward a signed-in user's MCP calls to mcp-gateway."
       enabled                    = true
     }
-  }
-
-  app_role {
-    id                   = local.user_role_id
-    value                = local.user_role_value
-    display_name         = "Use MCP servers"
-    description          = "Users who may reach MCP servers through the AI platform."
-    allowed_member_types = ["User"]
-    enabled              = true
   }
 
   app_role {
@@ -65,11 +55,12 @@ resource "azuread_service_principal" "this" {
   owners                       = var.owner_object_ids
 }
 
-# Users (or groups, with Entra ID P1) who may reach MCP servers.
-resource "azuread_app_role_assignment" "user" {
-  for_each = toset(var.assigned_principal_object_ids)
+# MCP access groups (default access), so ApplicationGroup puts them in the
+# `groups` claim of users' server tokens.
+resource "azuread_app_role_assignment" "group" {
+  for_each = var.assigned_group_ids
 
-  app_role_id         = local.user_role_id
+  app_role_id         = "00000000-0000-0000-0000-000000000000"
   principal_object_id = each.value
   resource_object_id  = azuread_service_principal.this.object_id
 }

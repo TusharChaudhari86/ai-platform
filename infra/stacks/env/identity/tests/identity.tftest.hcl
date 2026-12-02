@@ -23,6 +23,11 @@ variables {
   tags                = { owner = "ai-platform", data-class = "internal", cost-centre = "cc-1" }
   operator_object_ids = ["00000000-0000-0000-0000-0000000000a1"]
   operator_ips        = ["203.0.113.10"]
+  res_groups = {
+    LLM = { llm_models = ["gpt-5-mini"] }
+    MCP = { mcp_servers = ["echo"] }
+    SSO = { sso_apps = ["ai-platform-poc"] }
+  }
 }
 
 run "platform_api_carries_the_environment" {
@@ -56,5 +61,18 @@ run "uat_gets_its_own_platform_api" {
   assert {
     condition     = output.platform_api.identifier_uri == "api://aiplat-platform-api-uat" && output.mcp_gateway_api.identifier_uri == "api://aiplat-mcp-gateway-uat"
     error_message = "UAT does not collide with DEV."
+  }
+}
+
+run "access_groups_are_named_for_the_environment" {
+  command = plan
+
+  assert {
+    condition = (
+      { for k, g in output.res_groups : k => g.display_name } == { LLM = "RES-AIPLAT-DEV-LLM", MCP = "RES-AIPLAT-DEV-MCP", SSO = "RES-AIPLAT-DEV-SSO" } &&
+      one(output.res_groups["LLM"].llm_models) == "gpt-5-mini" &&
+      one(output.res_groups["MCP"].mcp_servers) == "echo"
+    )
+    error_message = "Each access group is RES-AIPLAT-<ENV>-<KEY> and carries its grants, for grant-access.py."
   }
 }

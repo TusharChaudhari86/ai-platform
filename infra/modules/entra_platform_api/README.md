@@ -5,7 +5,8 @@ The Entra objects callers authenticate against: the platform API registration an
 ## What it guarantees
 
 - Delegated scopes `llm.invoke`, `mcp.invoke` (user tokens, `scp`); app roles `LLM.Invoke.All`, `MCP.Invoke.All` (app tokens, `roles`), plan D15.
-- Assignment required: only assigned users and apps get a token.
+- Assignment required: only assigned users, apps and access-group members get a token.
+- Access groups (`assigned_group_ids`, from `res_groups`) are assigned by key and appear in the token's `groups` claim (`ApplicationGroup` by default: only groups assigned to this API, so no overage from unrelated groups). APIM decides per model and MCP server from that claim.
 - Scope and role IDs derive from their names, so re-creating the app keeps them.
 - Azure CLI pre-authorization is off unless asked for.
 

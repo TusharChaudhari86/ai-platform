@@ -1,6 +1,6 @@
-# The environment's Entra objects: the platform API every caller requests a
-# token for, the public client developer tools sign in with, and the
-# mcp-gateway API APIM exchanges callers' tokens for. Tenant-wide;
+# The environment's Entra objects: the access groups (RES), the platform API
+# every caller requests a token for, the public client developer tools sign in
+# with, and the mcp-gateway API APIM exchanges callers' tokens for. Tenant-wide;
 # needs the Application Administrator role or higher.
 module "naming" {
   source          = "../../../modules/naming"
@@ -11,6 +11,16 @@ module "naming" {
   unique_token    = var.unique_token
 }
 
+# Access groups (RES): what each grants comes from access.tfvars; the access
+# request process adds and removes members.
+module "res_groups" {
+  source = "../../../modules/res_groups"
+
+  name_prefix      = module.naming.env.res_group_prefix
+  groups           = var.res_groups
+  owner_object_ids = var.operator_object_ids
+}
+
 module "entra_platform_api" {
   source = "../../../modules/entra_platform_api"
 
@@ -19,6 +29,8 @@ module "entra_platform_api" {
   vdi_client_name               = module.naming.env.vdi_client
   owner_object_ids              = var.operator_object_ids
   assigned_principal_object_ids = var.operator_object_ids
+  assigned_group_ids            = module.res_groups.group_ids
+  group_membership_claims       = var.group_membership_claims
   preauthorize_azure_cli        = var.preauthorize_azure_cli
 }
 
@@ -27,10 +39,13 @@ module "entra_platform_api" {
 module "entra_mcp_gateway_api" {
   source = "../../../modules/entra_mcp_gateway_api"
 
-  name                          = module.naming.env.mcp_gateway_api
-  identifier_uri                = module.naming.env.mcp_gateway_api_uri
-  owner_object_ids              = var.operator_object_ids
-  assigned_principal_object_ids = var.operator_object_ids
+  name                    = module.naming.env.mcp_gateway_api
+  identifier_uri          = module.naming.env.mcp_gateway_api_uri
+  owner_object_ids        = var.operator_object_ids
+  group_membership_claims = var.group_membership_claims
+  assigned_group_ids = {
+    for key, g in var.res_groups : key => module.res_groups.group_ids[key] if length(g.mcp_servers) > 0
+  }
 
   forwarder = {
     client_id                   = module.entra_platform_api.client_id

@@ -2,10 +2,10 @@
 mock_provider "azuread" {}
 
 variables {
-  name                          = "aiplat-mcp-gateway-dev"
-  identifier_uri                = "api://aiplat-mcp-gateway-dev"
-  owner_object_ids              = ["00000000-0000-0000-0000-0000000000a1"]
-  assigned_principal_object_ids = ["00000000-0000-0000-0000-0000000000a1"]
+  name               = "aiplat-mcp-gateway-dev"
+  identifier_uri     = "api://aiplat-mcp-gateway-dev"
+  owner_object_ids   = ["00000000-0000-0000-0000-0000000000a1"]
+  assigned_group_ids = { MCP = "00000000-0000-0000-0000-00000000022b" }
   forwarder = {
     client_id                   = "00000000-0000-0000-0000-0000000000c1"
     service_principal_object_id = "00000000-0000-0000-0000-0000000000d1"
@@ -26,16 +26,16 @@ run "gateway_api_is_single_tenant_with_v2_tokens" {
   }
 }
 
-run "one_admin_scope_an_app_role_and_a_user_role" {
+run "one_admin_scope_and_one_app_role" {
   command = plan
 
   assert {
     condition = (
       [for s in azuread_application.this.api[0].oauth2_permission_scope : s.value] == ["mcp.forward"] &&
       [for s in azuread_application.this.api[0].oauth2_permission_scope : s.type] == ["Admin"] &&
-      { for r in azuread_application.this.app_role : r.value => r.allowed_member_types } == { "MCP.Forward.All" = toset(["Application"]), "MCP.Use" = toset(["User"]) }
+      { for r in azuread_application.this.app_role : r.value => r.allowed_member_types } == { "MCP.Forward.All" = toset(["Application"]) }
     )
-    error_message = "Users' server tokens carry scp mcp.forward (admin consent only) and, when assigned, roles MCP.Use; APIM's app-path tokens carry roles MCP.Forward.All."
+    error_message = "Users' server tokens carry scp mcp.forward (admin consent only); APIM's app-path tokens carry roles MCP.Forward.All. Which users may reach a server is decided by access groups, not a role."
   }
 }
 
@@ -45,25 +45,34 @@ run "ids_are_stable" {
   assert {
     condition = (
       output.scope_ids["mcp.forward"] == uuidv5("url", "api://aiplat-mcp-gateway-dev/scope/mcp.forward") &&
-      output.app_role_ids["MCP.Forward.All"] == uuidv5("url", "api://aiplat-mcp-gateway-dev/role/MCP.Forward.All") &&
-      output.app_role_ids["MCP.Use"] == uuidv5("url", "api://aiplat-mcp-gateway-dev/role/MCP.Use")
+      output.app_role_ids == { "MCP.Forward.All" = uuidv5("url", "api://aiplat-mcp-gateway-dev/role/MCP.Forward.All") }
     )
     error_message = "Scope and role IDs derive from the names, so re-creating the app keeps them."
   }
 }
 
-run "only_assigned_users_and_the_forwarder_get_server_tokens" {
+run "only_the_forwarder_gets_app_tokens_and_access_groups_are_assigned" {
   command = plan
 
   assert {
     condition = (
       azuread_service_principal.this.app_role_assignment_required &&
-      keys(azuread_app_role_assignment.user) == ["00000000-0000-0000-0000-0000000000a1"] &&
-      azuread_app_role_assignment.user["00000000-0000-0000-0000-0000000000a1"].app_role_id == uuidv5("url", "api://aiplat-mcp-gateway-dev/role/MCP.Use") &&
       azuread_app_role_assignment.forwarder.principal_object_id == "00000000-0000-0000-0000-0000000000d1" &&
-      azuread_app_role_assignment.forwarder.app_role_id == uuidv5("url", "api://aiplat-mcp-gateway-dev/role/MCP.Forward.All")
+      azuread_app_role_assignment.forwarder.app_role_id == uuidv5("url", "api://aiplat-mcp-gateway-dev/role/MCP.Forward.All") &&
+      keys(azuread_app_role_assignment.group) == ["MCP"] &&
+      azuread_app_role_assignment.group["MCP"].principal_object_id == "00000000-0000-0000-0000-00000000022b" &&
+      azuread_app_role_assignment.group["MCP"].app_role_id == "00000000-0000-0000-0000-000000000000"
     )
-    error_message = "Listed users hold MCP.Use, which APIM and mcp-gateway require in users' server tokens (diagram step 5); the forwarder holds MCP.Forward.All for app callers; app-only tokens need assignment."
+    error_message = "The forwarder holds MCP.Forward.All for app callers; MCP access groups are assigned so they appear in users' server tokens."
+  }
+}
+
+run "server_tokens_carry_the_assigned_groups" {
+  command = plan
+
+  assert {
+    condition     = azuread_application.this.group_membership_claims == toset(["ApplicationGroup"])
+    error_message = "mcp-gateway checks the access groups in the server token (diagram step 7)."
   }
 }
 

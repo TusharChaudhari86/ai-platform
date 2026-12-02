@@ -9,3 +9,7 @@ crash.log
 backend_override.tf
 # Modules do not commit lock files; stacks do.
 modules/**/.terraform.lock.hcl
+
+# Python caches (stacks/env/identity/grant_access.py and its tests)
+__pycache__/
+.pytest_cache/

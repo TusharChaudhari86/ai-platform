@@ -1,0 +1,1 @@
+../../_common/access_variables.tf

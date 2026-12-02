@@ -64,6 +64,8 @@ else
 fi
 VAR_FILES+=("-var-file=$ENVS/$ZONE/zone.tfvars")
 [[ "$SCOPE" == env ]] && VAR_FILES+=("-var-file=$ENVS/$TARGET/env.tfvars")
+# Access groups: for the stacks that declare them (common_access.tf).
+[[ -f "$STACK_DIR/common_access.tf" && -f "$ENVS/$TARGET/access.tfvars" ]] && VAR_FILES+=("-var-file=$ENVS/$TARGET/access.tfvars")
 [[ -f "$ENVS/$TARGET/$STACK.tfvars" ]] && VAR_FILES+=("-var-file=$ENVS/$TARGET/$STACK.tfvars")
 
 KEY="$TARGET/$STACK.tfstate"

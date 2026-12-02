@@ -23,10 +23,21 @@ variable "owner_object_ids" {
   }
 }
 
-variable "assigned_principal_object_ids" {
-  description = "Users or groups that may reach MCP servers; they get the MCP.Use role, which APIM and mcp-gateway require. Groups need Entra ID P1."
+variable "assigned_group_ids" {
+  description = "Access groups that grant MCP servers, by key (for example MCP = <object ID>); assigned so they appear in users' server tokens. Keys must be known at plan time."
+  type        = map(string)
+  default     = {}
+}
+
+variable "group_membership_claims" {
+  description = "Which groups go in the server token's groups claim. ApplicationGroup: only groups assigned to this API."
   type        = list(string)
-  default     = []
+  default     = ["ApplicationGroup"]
+
+  validation {
+    condition     = alltrue([for c in var.group_membership_claims : contains(["None", "SecurityGroup", "DirectoryRole", "ApplicationGroup", "All"], c)])
+    error_message = "group_membership_claims values are None, SecurityGroup, DirectoryRole, ApplicationGroup or All."
+  }
 }
 
 variable "forwarder" {
