@@ -7,6 +7,7 @@ Onboarding from manifests (plan D2): each YAML file becomes app role grants on t
 - `llm: true` grants `LLM.Invoke.All`; a non-empty `mcp_servers` grants `MCP.Invoke.All`.
 - `client_id` apps are looked up; `create_registration: true` (test fixtures only) are registered by the platform.
 - A `check` rejects manifests without a lowercase name, an owner email, or exactly one of `client_id` and `create_registration`.
+- `sso_redirect_uris` makes the app an SSO frontend: delegated scopes mirroring its roles (`llm.invoke`, `mcp.invoke`) with admin consent; fixtures also get the redirect URIs and API permissions on their registration. Apps with their own registration add those themselves. Redirects must be `https://` or `http://localhost`.
 - No client secret is ever created here.
 
 Used by: `env/onboarding`.

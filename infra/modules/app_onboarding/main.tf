@@ -16,8 +16,17 @@ locals {
       client_id           = try(m.client_id, null)
       llm                 = try(m.llm, false)
       mcp_servers         = try(m.mcp_servers, [])
+      sso_redirect_uris   = try(m.sso_redirect_uris, [])
+      # Delegated scopes an SSO frontend asks for on behalf of its users;
+      # they mirror the app roles (plan D15).
+      scopes = concat(
+        try(m.llm, false) ? ["llm.invoke"] : [],
+        length(try(m.mcp_servers, [])) > 0 ? ["mcp.invoke"] : [],
+      )
     }
   }
+
+  sso_apps = { for key, app in local.apps : key => app if length(app.sso_redirect_uris) > 0 }
 
   # One assignment per app and platform role it needs.
   grants = merge([
@@ -35,9 +44,10 @@ check "manifests_are_valid" {
       for key, app in local.apps :
       can(regex("^[a-z][a-z0-9-]{2,60}$", app.name)) &&
       can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", app.owner)) &&
-      (app.create_registration != (app.client_id != null))
+      (app.create_registration != (app.client_id != null)) &&
+      alltrue([for uri in app.sso_redirect_uris : can(regex("^(https://|http://localhost[:/])", uri))])
     ])
-    error_message = "Each manifest needs a lowercase name, an owner email, and exactly one of client_id or create_registration: true."
+    error_message = "Each manifest needs a lowercase name, an owner email, exactly one of client_id or create_registration: true, and sso_redirect_uris that are https:// or http://localhost."
   }
 }
 
@@ -58,6 +68,33 @@ resource "azuread_application" "fixture" {
   sign_in_audience = "AzureADMyOrg"
   owners           = var.owner_object_ids
   notes            = "Onboarded through manifest ${each.key}.yaml. Owner: ${each.value.owner}."
+
+  # SSO frontend: signs users in (authorization code) and asks for the
+  # platform scopes on their behalf.
+  dynamic "web" {
+    for_each = length(each.value.sso_redirect_uris) > 0 ? [each.value.sso_redirect_uris] : []
+
+    content {
+      redirect_uris = web.value
+    }
+  }
+
+  dynamic "required_resource_access" {
+    for_each = length(each.value.sso_redirect_uris) > 0 ? [each.value.scopes] : []
+
+    content {
+      resource_app_id = data.azuread_application.platform_api.client_id
+
+      dynamic "resource_access" {
+        for_each = required_resource_access.value
+
+        content {
+          id   = data.azuread_application.platform_api.oauth2_permission_scope_ids[resource_access.value]
+          type = "Scope"
+        }
+      }
+    }
+  }
 }
 
 resource "azuread_service_principal" "fixture" {
@@ -90,4 +127,16 @@ resource "azuread_app_role_assignment" "grant" {
   app_role_id         = data.azuread_application.platform_api.app_role_ids[each.value.role]
   principal_object_id = local.app_sp_object_ids[each.value.app]
   resource_object_id  = data.azuread_service_principal.platform_api.object_id
+}
+
+# --- SSO frontends: admin consent for the delegated scopes ------------------------
+# Users signing in through the frontend are not asked to consent. Apps that bring
+# their own registration add the redirect URIs and API permissions there.
+
+resource "azuread_service_principal_delegated_permission_grant" "sso" {
+  for_each = local.sso_apps
+
+  service_principal_object_id          = local.app_sp_object_ids[each.key]
+  resource_service_principal_object_id = data.azuread_service_principal.platform_api.object_id
+  claim_values                         = each.value.scopes
 }

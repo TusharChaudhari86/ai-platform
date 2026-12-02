@@ -11,6 +11,10 @@ mock_provider "azuread" {
         "LLM.Invoke.All" = "00000000-0000-0000-0000-0000000000d1"
         "MCP.Invoke.All" = "00000000-0000-0000-0000-0000000000d2"
       }
+      oauth2_permission_scope_ids = {
+        "llm.invoke" = "00000000-0000-0000-0000-0000000000f1"
+        "mcp.invoke" = "00000000-0000-0000-0000-0000000000f2"
+      }
     }
   }
 }

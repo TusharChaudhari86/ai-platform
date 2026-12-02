@@ -11,6 +11,10 @@ mock_provider "azuread" {
         "LLM.Invoke.All" = "00000000-0000-0000-0000-0000000000d1"
         "MCP.Invoke.All" = "00000000-0000-0000-0000-0000000000d2"
       }
+      oauth2_permission_scope_ids = {
+        "llm.invoke" = "00000000-0000-0000-0000-0000000000f1"
+        "mcp.invoke" = "00000000-0000-0000-0000-0000000000f2"
+      }
     }
   }
 }
@@ -44,6 +48,31 @@ run "roles_follow_the_manifest" {
     )
     error_message = "llm grants LLM.Invoke.All; any MCP server grants MCP.Invoke.All; nothing else."
   }
+}
+
+run "sso_frontends_get_redirect_scopes_and_consent" {
+  command = plan
+
+  assert {
+    condition = (
+      toset(one(azuread_application.fixture["fixture-app"].web).redirect_uris) == toset(["http://localhost:8400/"]) &&
+      toset([for a in one(azuread_application.fixture["fixture-app"].required_resource_access).resource_access : a.id]) == toset(["00000000-0000-0000-0000-0000000000f1", "00000000-0000-0000-0000-0000000000f2"]) &&
+      keys(azuread_service_principal_delegated_permission_grant.sso) == ["fixture-app"] &&
+      toset(azuread_service_principal_delegated_permission_grant.sso["fixture-app"].claim_values) == toset(["llm.invoke", "mcp.invoke"]) &&
+      length(output.apps["team-app"].sso_scopes) == 0
+    )
+    error_message = "sso_redirect_uris adds the redirect, the scopes mirroring the roles, and admin consent; other apps get none."
+  }
+}
+
+run "an_sso_redirect_over_plain_http_is_rejected" {
+  command = plan
+
+  variables {
+    manifest_dir = "tests/manifests/bad-sso"
+  }
+
+  expect_failures = [check.manifests_are_valid]
 }
 
 run "a_manifest_with_both_client_id_and_create_registration_is_rejected" {

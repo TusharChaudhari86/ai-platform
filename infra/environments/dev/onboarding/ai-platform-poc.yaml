@@ -11,3 +11,8 @@ create_registration: true
 llm: true
 mcp_servers:
   - echo
+
+# SSO frontend: signs users in through Entra and calls the platform with their
+# token. Gets this redirect, the delegated scopes matching the above, and admin consent.
+sso_redirect_uris:
+  - http://localhost:8400/

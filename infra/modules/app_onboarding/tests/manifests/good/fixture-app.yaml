@@ -4,3 +4,4 @@ description: Created by the platform.
 create_registration: true
 llm: true
 mcp_servers: [echo]
+sso_redirect_uris: [http://localhost:8400/]

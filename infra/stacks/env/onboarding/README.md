@@ -9,6 +9,7 @@ description: What the app does.
 client_id: <the app's Entra client ID>     # or create_registration: true for platform test fixtures
 llm: true                        # LLM.Invoke.All
 mcp_servers: [echo]              # MCP.Invoke.All when non-empty
+sso_redirect_uris: [https://app.example/callback]  # optional: SSO frontend, users' tokens get llm.invoke / mcp.invoke (admin consented)
 ```
 
 Adding or changing a file is the onboarding request; removing it takes the access away on the next apply.
