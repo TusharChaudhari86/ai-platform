@@ -111,3 +111,19 @@ run "alerts_can_be_turned_off" {
     error_message = "alerts_enabled = false creates no alert rules (DEV)."
   }
 }
+
+run "a_user_node_pool_needs_the_aks_user_subnet" {
+  command = plan
+
+  variables {
+    subnets = ["aks_system", "apim"]
+    user_node_pool = {
+      vm_size         = "Standard_D2as_v5"
+      min_count       = 1
+      max_count       = 1
+      os_disk_size_gb = 64
+    }
+  }
+
+  expect_failures = [var.user_node_pool]
+}

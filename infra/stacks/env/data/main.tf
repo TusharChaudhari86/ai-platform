@@ -19,7 +19,7 @@ locals {
 locals {
   # Subnets admitted by each service's firewall, through the service endpoints
   # the foundation stack enables. IDs are built from names (plan D17).
-  aks_subnet_ids  = [local.ids.subnets["aks_system"], local.ids.subnets["aks_user"]]
+  aks_subnet_ids  = [for key in ["aks_system", "aks_user"] : local.ids.subnets[key] if contains(var.subnets, key)]
   apim_subnet_ids = [local.ids.subnets["apim"]]
 
   operator_ips        = var.operator_access_enabled ? var.operator_ips : []

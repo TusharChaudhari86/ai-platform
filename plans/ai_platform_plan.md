@@ -64,7 +64,7 @@ How to deploy, add an environment or add a module: [infra/README.md](../infra/RE
 |---|---|---|---|
 | 1 | `bootstrap` | zone | Shared resource group, state storage account, operator access to state |
 | 2 | `shared` | zone | Log Analytics, container registry, action group, subscription budget |
-| 3 | `foundation` | env | Resource group, VNet, subnets (AKS system, AKS user, private endpoints, APIM), NSGs, service endpoints, Application Insights |
+| 3 | `foundation` | env | Resource group, VNet, subnets (AKS system and APIM; AKS user and private endpoints where needed, not in DEV), NSGs, service endpoints, Application Insights |
 | 4 | `data` | env | Key Vault, Event Hubs, evidence storage with immutability, Azure OpenAI |
 | 5 | `apim` | env | API Management instance and its token-exchange identity |
 | 6 | `aks` | env | Private AKS cluster, `mcp-gateway` workload identity and its rights |
@@ -79,7 +79,7 @@ Each stack owns the diagnostic settings and alerts of its own resources.
 | Resource | Name |
 |---|---|
 | Resource groups | `rg-aiplat-dev-eus`, `rg-aiplat-shared-nonprod-eus`, `rg-aiplat-aksnodes-dev-eus` |
-| Network | `vnet-aiplat-dev-eus`; `snet-aks-system`, `snet-aks-user`, `snet-private-endpoints`, `snet-apim`; `nsg-aiplat-<subnet>-dev-eus` |
+| Network | `vnet-aiplat-dev-eus`; `snet-aks-system`, `snet-apim` (`snet-aks-user`, `snet-private-endpoints` outside DEV); `nsg-aiplat-<subnet>-dev-eus` |
 | Storage | `staiplattfnonprodeus` (state), `staiplatevdeveus` (evidence) |
 | Registry, workspace | `craiplatnonprodeus`, `log-aiplat-nonprod-eus`, `appi-aiplat-dev-eus` |
 | Data | `kv-aiplat-dev-eus`, `evhns-aiplat-dev-eus` (`evh-mcp-exchanges`, `evh-llm-requests`), `oai-aiplat-dev-eus` |

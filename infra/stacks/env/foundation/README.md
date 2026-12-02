@@ -5,12 +5,12 @@ The environment's resource group, network and Application Insights.
 | Resource | Name in DEV | Notes |
 |---|---|---|
 | Resource group | `rg-aiplat-dev-eus` | Everything the environment owns |
-| VNet | `vnet-aiplat-dev-eus` | `10.20.0.0/22`, split into four /24 subnets |
+| VNet | `vnet-aiplat-dev-eus` | `10.20.0.0/22`, four /24 quarters, one per possible subnet; only the subnets in `subnets` (`environments/<env>/network.tfvars`) are created |
 | Subnet | `snet-aks-system` `10.20.0.0/24` | AKS system pool. Service endpoints: Key Vault, Event Hubs, Storage |
-| Subnet | `snet-aks-user` `10.20.1.0/24` | AKS user pool. Same service endpoints |
-| Subnet | `snet-private-endpoints` `10.20.2.0/24` | For private endpoints (production) |
+| Subnet | `snet-aks-user` `10.20.1.0/24` | AKS user pool, same service endpoints. **Not in DEV** (no user pool) |
+| Subnet | `snet-private-endpoints` `10.20.2.0/24` | For private endpoints (production). **Not in DEV** (service endpoints instead) |
 | Subnet | `snet-apim` `10.20.3.0/24` | APIM. Service endpoints: Event Hubs, Azure OpenAI |
-| NSGs | `nsg-aiplat-<subnet>-dev-eus` | One per subnet, default rules; APIM's also admits 443 (clients), 3443 (APIM management), 6390 (load balancer) |
+| NSGs | `nsg-aiplat-<subnet>-dev-eus` | One per created subnet (DEV: AKS system and APIM), default rules; APIM's also admits 443 (clients), 3443 (APIM management), 6390 (load balancer) |
 | Application Insights | `appi-aiplat-dev-eus` | Stored in the zone workspace, 30 days, Entra-only ingestion |
 
 Subnets have no default outbound access. Service endpoints (free) replace private endpoints in DEV; each service's firewall admits the subnets in the `data` stack. With `firewall_private_ip` set, a route table `rt-aiplat-dev-eus` sends AKS egress to the firewall and the `aks` stack must use `userDefinedRouting`.

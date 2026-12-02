@@ -12,7 +12,7 @@ stacks/
   _common/               files linked into every stack: variables, providers, backend
 environments/
   nonprod/               zone values: backend.hcl, zone.tfvars, <stack>.tfvars
-  dev/                   environment values: env.tfvars, <stack>.tfvars, access.tfvars, onboarding/*.yaml
+  dev/                   environment values: env.tfvars, <stack>.tfvars, access.tfvars, network.tfvars, onboarding/*.yaml
 tf                       wrapper: ./tf <target> <stack> <command>
 scripts/                 check.sh, update-my-ip.sh, pre-commit-check.sh
 ```
@@ -60,7 +60,7 @@ Always use `./tf`, never `terraform` directly in a stack folder (a stack has no 
 What it guarantees:
 - The state key is always `<target>/<stack>.tfstate`, with a separate working directory per target and stack, so one stack can never read or write another's state.
 - A zone stack refuses an environment target, and the reverse.
-- Var files are layered: `environments/<zone>/zone.tfvars`, then `environments/<env>/env.tfvars`, then `environments/<target>/<stack>.tfvars`. Stacks that link `common_access.tf` (identity, gateway, onboarding) also get `environments/<env>/access.tfvars`, the access groups (plan D24).
+- Var files are layered: `environments/<zone>/zone.tfvars`, then `environments/<env>/env.tfvars`, then `environments/<target>/<stack>.tfvars`. A stack that links `_common/<x>_variables.tf` as `common_<x>.tf` also gets `environments/<env>/<x>.tfvars`: `access.tfvars` (access groups, plan D24) for identity, gateway and onboarding; `network.tfvars` (which subnets exist) for foundation, aks and data.
 
 ## Deploy an environment from nothing
 

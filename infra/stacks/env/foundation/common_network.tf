@@ -1,0 +1,1 @@
+../../_common/network_variables.tf

@@ -42,6 +42,31 @@ run "range_splits_into_four_subnets" {
   }
 }
 
+run "only_listed_subnets_are_created_and_keep_their_ranges" {
+  command = plan
+
+  variables {
+    subnets = ["aks_system", "apim"]
+  }
+
+  assert {
+    condition = (
+      output.subnets == { aks_system = "10.20.0.0/24", apim = "10.20.3.0/24" }
+    )
+    error_message = "DEV creates only the AKS system and APIM subnets (and their NSGs), at the same ranges as with all four."
+  }
+}
+
+run "rejects_dropping_a_required_subnet" {
+  command = plan
+
+  variables {
+    subnets = ["aks_system"]
+  }
+
+  expect_failures = [var.subnets]
+}
+
 run "firewall_switches_aks_to_user_defined_routing" {
   command = plan
 

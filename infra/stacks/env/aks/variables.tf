@@ -41,6 +41,11 @@ variable "user_node_pool" {
     max_count       = 5
     os_disk_size_gb = 128
   }
+
+  validation {
+    condition     = var.user_node_pool == null || contains(var.subnets, "aks_user")
+    error_message = "A user node pool needs the aks_user subnet: add it to subnets in environments/<env>/network.tfvars."
+  }
 }
 
 variable "aks_outbound_type" {

@@ -15,7 +15,8 @@ locals {
 }
 
 locals {
-  # Four equal subnets of the VNet range, in this order.
+  # Four equal quarters of the VNet range, one per possible subnet; only the
+  # subnets in var.subnets are created.
   subnet_index = {
     aks_system        = 0
     aks_user          = 1
@@ -66,13 +67,13 @@ module "network" {
       service_endpoints                 = local.service_endpoints[key]
       private_endpoint_network_policies = key == "private_endpoints" ? "Enabled" : "Disabled"
       inbound_rules                     = key == "apim" ? local.apim_inbound_rules : {}
-    }
+    } if contains(var.subnets, key)
   }
 
   route_table = var.firewall_private_ip == null ? null : {
     name                = local.names.route_table
     firewall_private_ip = var.firewall_private_ip
-    subnet_keys         = ["aks_system", "aks_user"]
+    subnet_keys         = [for key in ["aks_system", "aks_user"] : key if contains(var.subnets, key)]
   }
 }
 

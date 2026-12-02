@@ -50,8 +50,14 @@ variable "system_subnet_id" {
 }
 
 variable "user_subnet_id" {
-  description = "Subnet for the user node pool."
+  description = "Subnet for the user node pool. Required when user_node_pool is set."
   type        = string
+  default     = null
+
+  validation {
+    condition     = var.user_node_pool == null || var.user_subnet_id != null
+    error_message = "A user node pool needs user_subnet_id (the aks_user subnet)."
+  }
 }
 
 variable "registry_id" {

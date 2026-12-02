@@ -29,7 +29,7 @@ module "aks" {
   kubelet_identity_name       = local.names.identities.aks_kubelet
   vnet_id                     = local.ids.vnet
   system_subnet_id            = local.ids.subnets["aks_system"]
-  user_subnet_id              = local.ids.subnets["aks_user"]
+  user_subnet_id              = contains(var.subnets, "aks_user") ? local.ids.subnets["aks_user"] : null
   registry_id                 = local.zone_ids.container_registry
   log_analytics_workspace_id  = var.container_insights_enabled ? local.zone_ids.log_analytics : null
   cluster_admin_principal_ids = var.operator_object_ids
