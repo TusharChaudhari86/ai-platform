@@ -12,7 +12,7 @@ stacks/
   _common/               files linked into every stack: variables, providers, backend
 environments/
   nonprod/               zone values: backend.hcl, zone.tfvars, <stack>.tfvars
-  dev/                   environment values: env.tfvars, <stack>.tfvars, onboarding/*.yaml
+  dev/                   environment values: env.tfvars, <stack>.tfvars, access.tfvars, onboarding/*.yaml
 tf                       wrapper: ./tf <target> <stack> <command>
 scripts/                 check.sh, update-my-ip.sh, pre-commit-check.sh
 ```
@@ -37,7 +37,7 @@ scripts/                 check.sh, update-my-ip.sh, pre-commit-check.sh
 | 4 | [data](stacks/env/data) | env | Key Vault, Event Hubs, evidence storage, Azure OpenAI |
 | 5 | [apim](stacks/env/apim) | env | API Management instance (about 45 minutes) |
 | 6 | [aks](stacks/env/aks) | env | AKS cluster, mcp-gateway workload identity |
-| 7 | [identity](stacks/env/identity) | env | Entra platform API, developer-tools client, mcp-gateway API |
+| 7 | [identity](stacks/env/identity) | env | Access groups (RES), Entra platform API, developer-tools client, mcp-gateway API |
 | 8 | [gateway](stacks/env/gateway) | env | Kill switch, LLM API, MCP APIs with token exchange, APIM's rights |
 | 9 | [onboarding](stacks/env/onboarding) | env | Application manifests and their grants |
 
@@ -60,7 +60,7 @@ Always use `./tf`, never `terraform` directly in a stack folder (a stack has no 
 What it guarantees:
 - The state key is always `<target>/<stack>.tfstate`, with a separate working directory per target and stack, so one stack can never read or write another's state.
 - A zone stack refuses an environment target, and the reverse.
-- Var files are layered: `environments/<zone>/zone.tfvars`, then `environments/<env>/env.tfvars`, then `environments/<target>/<stack>.tfvars`.
+- Var files are layered: `environments/<zone>/zone.tfvars`, then `environments/<env>/env.tfvars`, then `environments/<target>/<stack>.tfvars`. Stacks that link `common_access.tf` (identity, gateway, onboarding) also get `environments/<env>/access.tfvars`, the access groups (plan D24).
 
 ## Deploy an environment from nothing
 
