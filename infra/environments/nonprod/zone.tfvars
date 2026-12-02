@@ -15,5 +15,6 @@ tags = {
 # admin and (where an environment allows it) Key Vault and model access.
 operator_object_ids = ["00000000-5c4b-4000-8000-000000000003"]
 
-# Where operators work from. Update with scripts/update-my-ip.sh when it changes.
-operator_ips = ["198.51.100.14"]
+# Where operators work from. Two addresses: the connection switches between them.
+# Update with scripts/update-my-ip.sh when one changes.
+operator_ips = ["198.51.100.14", "198.51.100.11"]
