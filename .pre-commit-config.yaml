@@ -18,6 +18,13 @@ repos:
         files: ^infra/(modules|stacks)/
         require_serial: true
 
+      - id: python-script-tests
+        name: python script unit tests (grant_access.py)
+        entry: infra/scripts/check.sh py
+        language: system
+        files: ^infra/stacks/.*\.py$
+        pass_filenames: false
+
       - id: no-placeholder-values
         name: no placeholder values in tfvars
         entry: '(example\.(com|org)|changeme|<[a-z-]+>|xxx)'

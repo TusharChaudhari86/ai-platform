@@ -12,7 +12,7 @@ Learning and experimentation only, in a personal Azure subscription. Not a produ
 - **Run Terraform only through `infra/tf <target> <stack> <command>`**, never `terraform` directly in a stack folder. `plan` saves a plan; `apply` applies only that plan.
 - Names come only from `infra/modules/naming` (Microsoft CAF: `<type>-<workload>[-<role>]-<env or zone>-<region>`, no instance number). Do not hard-code a resource name anywhere else.
 - Stacks find each other's resources by name; never read another stack's state.
-- Before committing: `infra/scripts/check.sh all` (or the pre-commit hook) must pass: fmt, validate, tflint, tests.
+- Before committing: `infra/scripts/check.sh all` (or the pre-commit hook) must pass: fmt, validate, tflint, tests, Python script tests.
 - Put a shell comment on its own line in READMEs, never after a command.
 
 ## Cost rule

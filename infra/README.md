@@ -102,9 +102,14 @@ A new zone (production) additionally needs `environments/<zone>/zone.tfvars`, `b
 No Azure access needed:
 
 ```bash
-scripts/check.sh all                      # fmt, validate, tflint, tests for every module and stack
-scripts/check.sh test modules/key_vault   # one folder
-pre-commit install                        # once: run the checks before every commit
+# fmt, validate, tflint and tests for every module and stack, plus the Python scripts' tests
+scripts/check.sh all
+# one folder
+scripts/check.sh test modules/key_vault
+# only the Python scripts' tests (needs uv)
+scripts/check.sh py
+# once: run the checks before every commit
+pre-commit install
 pre-commit run --all-files
 ```
 

@@ -42,6 +42,7 @@ Needs: `foundation`, `data` (the identity's rights point at its resources), `sha
 ```bash
 az aks show -g rg-aiplat-dev-eus --name aks-aiplat-dev-eus --query "{version:currentKubernetesVersion, power:powerState.code, private:apiServerAccessProfile.enablePrivateCluster, azureRbac:aadProfile.enableAzureRbac}" -o jsonc
 az aks command invoke -g rg-aiplat-dev-eus --name aks-aiplat-dev-eus --command "kubectl get nodes -o wide"
+# only where mcp_gateway_identity_enabled = true (not DEV)
 az identity federated-credential list -g rg-aiplat-dev-eus --identity-name id-aiplat-mcpgateway-dev-eus --query "[].subject" -o tsv
 ```
 

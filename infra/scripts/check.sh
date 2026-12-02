@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Static checks, no Azure access: format, validate, lint, test.
+# Static checks, no Azure access: format, validate, lint, test, and the unit
+# tests of the Python scripts (py, needs uv).
 #
-# Usage: scripts/check.sh <fmt|validate|lint|test|all> [dir ...]
+# Usage: scripts/check.sh <fmt|validate|lint|test|py|all> [dir ...]
 #   dir is a module or stack folder relative to infra/, for example
 #   modules/key_vault or stacks/env/data. Default: every module and stack.
 set -euo pipefail
@@ -63,14 +64,28 @@ run_test() {
   fi
 }
 
+# Python scripts' unit tests (no Azure, no Terraform); uv installs pytest.
+run_py() {
+  local out
+  if out="$(cd "$INFRA" && uv run --quiet --with pytest --with azure-identity pytest -q stacks/env/identity/tests 2>&1)"; then
+    echo "py ok:       $(echo "$out" | tail -1)"
+  else
+    echo "$out"
+    echo "py FAILED"
+    return 1
+  fi
+}
+
 FAILED=0
 case "$CMD" in
   fmt) run_fmt || FAILED=1 ;;
+  py) run_py || FAILED=1 ;;
   validate | lint | test)
     for d in "${DIRS[@]}"; do "run_$CMD" "$d" || FAILED=1; done
     ;;
   all)
     run_fmt || FAILED=1
+    run_py || FAILED=1
     for d in "${DIRS[@]}"; do
       run_validate "$d" || FAILED=1
       run_lint "$d" || FAILED=1
@@ -78,7 +93,7 @@ case "$CMD" in
     done
     ;;
   *)
-    echo "Usage: $0 <fmt|validate|lint|test|all> [dir ...]" >&2
+    echo "Usage: $0 <fmt|validate|lint|test|py|all> [dir ...]" >&2
     exit 2
     ;;
 esac
