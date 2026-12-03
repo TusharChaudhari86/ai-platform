@@ -199,6 +199,20 @@
     <set-header name="x-correlation-id" exists-action="override">
       <value>@((string)context.Variables["correlationId"])</value>
     </set-header>
+%{ if token_trace ~}
+    <!-- Token trace (DEV only): the identity proof APIM signed for the exchange, without its
+         signature, or that a cached server token was reused. -->
+    <set-header name="x-gov-apim-exchange" exists-action="override">
+      <value>@(context.Variables.ContainsKey("tokenResponse") ? "new" : "cached")</value>
+    </set-header>
+    <choose>
+      <when condition="@(context.Variables.ContainsKey(&quot;assertion&quot;))">
+        <set-header name="x-gov-apim-assertion" exists-action="override">
+          <value>@{ var p = ((string)context.Variables["assertion"]).Split('.'); return p.Length == 3 ? p[0] + "." + p[1] + "." + p[2].Length : ""; }</value>
+        </set-header>
+      </when>
+    </choose>
+%{ endif ~}
 %{ endif ~}
     <log-to-eventhub logger-id="${logger_id}">@{
       JToken usage = null;

@@ -104,3 +104,9 @@ variable "server_group_ids" {
     error_message = "server_group_ids keys must be servers in var.servers; group IDs are GUIDs."
   }
 }
+
+variable "token_trace" {
+  description = "DEV only: replies carry the identity proof APIM signed for the token exchange (header and payload, no signature) in x-gov-apim-assertion, and x-gov-apim-exchange = new or cached. Never in production."
+  type        = bool
+  default     = false
+}

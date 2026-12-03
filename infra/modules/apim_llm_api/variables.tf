@@ -116,3 +116,9 @@ variable "gateway" {
     error_message = "gateway.url must be http(s); client IDs must be GUIDs; gateway_identifier_uri must look like api://<lowercase-name>."
   }
 }
+
+variable "token_trace" {
+  description = "DEV only: replies carry the identity proof APIM signed for the token exchange (header and payload, no signature) in x-gov-apim-assertion, and x-gov-apim-exchange = new or cached. Never in production."
+  type        = bool
+  default     = false
+}

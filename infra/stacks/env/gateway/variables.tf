@@ -35,3 +35,9 @@ variable "mcp_calls_per_minute" {
   type        = number
   default     = 60
 }
+
+variable "token_trace" {
+  description = "DEV only: APIM replies carry the identity proof it signed for the token exchange (no signature) and whether the server token was new or cached, so a sandbox can show every token in the flow. Never in production."
+  type        = bool
+  default     = false
+}

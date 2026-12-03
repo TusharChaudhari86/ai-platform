@@ -97,6 +97,7 @@ resource "azurerm_api_management_api_policy" "llm" {
     kill_switch_blocklist = var.kill_switch.blocklist
     model_grants          = local.model_grants
     via_gateway           = var.gateway != null
+    token_trace           = var.token_trace
     # Token exchange, used only with a gateway (same as the MCP path).
     forwarder_client_id               = try(var.gateway.forwarder_client_id, "")
     token_exchange_identity_client_id = try(var.gateway.identity_client_id, "")

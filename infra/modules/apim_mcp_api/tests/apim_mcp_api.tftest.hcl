@@ -196,3 +196,28 @@ run "response_bodies_are_plain_text_for_xml" {
     error_message = "A literal <...> inside a JSON body is an XML element to APIM, which rejects the policy."
   }
 }
+
+run "token_trace_is_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = !strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "x-gov-apim-assertion")
+    error_message = "No token trace unless asked for."
+  }
+}
+
+run "token_trace_shows_the_identity_proof_without_its_signature" {
+  command = plan
+
+  variables {
+    token_trace = true
+  }
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "x-gov-apim-assertion") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "p[0] + \".\" + p[1] + \".\" + p[2].Length")
+    )
+    error_message = "Token trace: header and payload of APIM's assertion and only the signature's length."
+  }
+}

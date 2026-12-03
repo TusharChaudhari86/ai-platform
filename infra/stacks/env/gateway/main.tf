@@ -113,6 +113,7 @@ module "llm_api" {
   tokens_per_minute         = var.llm_tokens_per_minute
   model_group_ids           = module.res_groups.llm_model_group_ids
   gateway                   = var.mcp_gateway_url == null ? null : merge(local.token_exchange, { url = "${var.mcp_gateway_url}/llm/openai" })
+  token_trace               = var.token_trace
 
   # The policy signs exchanges with the credential; it must exist first.
   depends_on = [azuread_application_federated_identity_credential.apim_token_exchange]
@@ -132,6 +133,7 @@ module "mcp_api" {
   server_group_ids    = module.res_groups.mcp_server_group_ids
   calls_per_minute    = var.mcp_calls_per_minute
   token_exchange      = local.token_exchange
+  token_trace         = var.token_trace
 
   # The policy signs exchanges with the credential; it must exist first.
   depends_on = [azuread_application_federated_identity_credential.apim_token_exchange]

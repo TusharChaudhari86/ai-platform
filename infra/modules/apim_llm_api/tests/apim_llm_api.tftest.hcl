@@ -210,3 +210,34 @@ run "with_a_gateway_apim_swaps_the_token_and_calls_the_gateway" {
     error_message = "With a gateway: token exchange signed by APIM's identity for the mcp-gateway API, the caller named in x-client-app, then the gateway backend (plan D26)."
   }
 }
+
+run "token_trace_is_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = !strcontains(azurerm_api_management_api_policy.llm.xml_content, "x-gov-apim-assertion")
+    error_message = "No token trace unless asked for."
+  }
+}
+
+run "token_trace_shows_the_identity_proof_without_its_signature" {
+  command = plan
+
+  variables {
+    token_trace = true
+    gateway = {
+      url                    = "http://10.20.0.251/llm/openai"
+      forwarder_client_id    = "00000000-0000-0000-0000-0000000000c1"
+      identity_client_id     = "00000000-0000-0000-0000-0000000000f9"
+      gateway_identifier_uri = "api://aiplat-mcp-gateway-dev"
+    }
+  }
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "x-gov-apim-assertion") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "p[0] + \".\" + p[1] + \".\" + p[2].Length")
+    )
+    error_message = "Token trace: header and payload of APIM's assertion and only the signature's length."
+  }
+}

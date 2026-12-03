@@ -20,3 +20,6 @@ mcp_servers = {
 # The governance gateway, mcp-gateway (plan D26): an internal load balancer in
 # snet-aks-system, next to the stand-in. LLM calls and platform-tools go through it.
 mcp_gateway_url = "http://10.20.0.251"
+
+# DEV only: show every token in the flow (no signatures) for the sandbox UI.
+token_trace = true
