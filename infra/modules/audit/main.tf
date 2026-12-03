@@ -15,19 +15,19 @@ resource "azurerm_eventhub_namespace" "this" {
   local_authentication_enabled = false
   minimum_tls_version          = "1.2"
 
-  # Senders arrive from the listed subnets through their service endpoints.
-  # With no subnets, public access is off and there is no rule set: azurerm
-  # refuses "Deny" without an IP or subnet rule.
-  public_network_access_enabled = length(var.event_hubs_allowed_subnet_ids) > 0
+  # Senders arrive from the listed subnets through their service endpoints;
+  # operators from the listed IPs. With neither, public access is off and there
+  # is no rule set: azurerm refuses "Deny" without an IP or subnet rule.
+  public_network_access_enabled = length(var.event_hubs_allowed_subnet_ids) + length(var.event_hubs_allowed_ips) > 0
 
   dynamic "network_rulesets" {
-    for_each = length(var.event_hubs_allowed_subnet_ids) > 0 ? [1] : []
+    for_each = length(var.event_hubs_allowed_subnet_ids) + length(var.event_hubs_allowed_ips) > 0 ? [1] : []
 
     content {
       default_action                 = "Deny"
       public_network_access_enabled  = true
       trusted_service_access_enabled = true
-      ip_rule                        = []
+      ip_rule                        = [for ip in var.event_hubs_allowed_ips : { ip_mask = ip, action = "Allow" }]
 
       virtual_network_rule = [for subnet_id in var.event_hubs_allowed_subnet_ids : {
         subnet_id                                       = subnet_id
@@ -137,6 +137,15 @@ resource "azurerm_storage_container_immutability_policy" "evidence" {
   storage_container_resource_manager_id = azurerm_storage_container.evidence.id
   immutability_period_in_days           = var.evidence_retention_days
   locked                                = var.evidence_policy_locked
+}
+
+# Operators who may read the audit stream (read only).
+resource "azurerm_role_assignment" "reader" {
+  for_each = toset(var.event_hubs_reader_principal_ids)
+
+  scope                = azurerm_eventhub_namespace.this.id
+  role_definition_name = "Azure Event Hubs Data Receiver"
+  principal_id         = each.value
 }
 
 # The namespace's identity writes Capture files into the evidence container.

@@ -71,6 +71,52 @@ run "listed_subnets_reach_event_hubs_and_storage" {
   }
 }
 
+run "listed_ips_and_readers_reach_event_hubs" {
+  command = plan
+
+  variables {
+    event_hubs_allowed_ips          = ["203.0.113.10", "198.51.100.0/30"]
+    event_hubs_reader_principal_ids = ["00000000-0000-0000-0000-0000000000aa"]
+  }
+
+  assert {
+    condition = (
+      azurerm_eventhub_namespace.this.public_network_access_enabled &&
+      azurerm_eventhub_namespace.this.network_rulesets[0].default_action == "Deny" &&
+      toset([for rule in azurerm_eventhub_namespace.this.network_rulesets[0].ip_rule : rule.ip_mask]) == toset(["203.0.113.10", "198.51.100.0/30"]) &&
+      alltrue([for rule in azurerm_eventhub_namespace.this.network_rulesets[0].ip_rule : rule.action == "Allow"])
+    )
+    error_message = "Event Hubs admits the listed IPs."
+  }
+
+  assert {
+    condition = (
+      length(azurerm_role_assignment.reader) == 1 &&
+      azurerm_role_assignment.reader["00000000-0000-0000-0000-0000000000aa"].role_definition_name == "Azure Event Hubs Data Receiver"
+    )
+    error_message = "Listed readers get Data Receiver, nothing more."
+  }
+}
+
+run "no_readers_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_role_assignment.reader) == 0
+    error_message = "Nobody may read the audit stream unless listed."
+  }
+}
+
+run "rejects_bad_ips" {
+  command = plan
+
+  variables {
+    event_hubs_allowed_ips = ["not-an-ip"]
+  }
+
+  expect_failures = [var.event_hubs_allowed_ips]
+}
+
 run "evidence_storage_is_entra_only_and_closed" {
   command = plan
 

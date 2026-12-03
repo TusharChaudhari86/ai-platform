@@ -1,7 +1,7 @@
 # Values in environments/<env>/data.tfvars.
 
 variable "operator_access_enabled" {
-  description = "Let operators (operator_object_ids from operator_ips) manage Key Vault secrets and call the models directly, for testing from a laptop. Off for production."
+  description = "Let operators (operator_object_ids from operator_ips) manage Key Vault secrets, call the models directly and read the audit hubs, for testing from a laptop. Off for production."
   type        = bool
   default     = false
 }

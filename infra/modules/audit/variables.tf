@@ -86,6 +86,23 @@ variable "event_hubs_allowed_subnet_ids" {
   default     = []
 }
 
+variable "event_hubs_allowed_ips" {
+  description = "Public IPs or CIDR ranges admitted to Event Hubs, for operators reading the audit stream from a laptop. Empty in production."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for ip in var.event_hubs_allowed_ips : can(regex("^([0-9]{1,3}\\.){3}[0-9]{1,3}(/([0-9]|[12][0-9]|3[0-2]))?$", ip))])
+    error_message = "event_hubs_allowed_ips must be IPv4 addresses or CIDR ranges."
+  }
+}
+
+variable "event_hubs_reader_principal_ids" {
+  description = "Object IDs that may read every audit hub (Azure Event Hubs Data Receiver on the namespace). Read only: they cannot send or manage."
+  type        = list(string)
+  default     = []
+}
+
 variable "evidence_replication" {
   description = "Replication of the evidence storage account."
   type        = string

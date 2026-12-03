@@ -5,7 +5,7 @@ The environment's data services, with diagnostics and alerts for them.
 | Resource | Name in DEV | Notes |
 |---|---|---|
 | Key Vault | `kv-aiplat-dev-eus` | Standard, Azure RBAC only. Admits the AKS subnets and, in DEV, `operator_ips` |
-| Event Hubs namespace | `evhns-aiplat-dev-eus` | Standard, 1 throughput unit (about USD 22 a month). No SAS keys. Admits the AKS and APIM subnets |
+| Event Hubs namespace | `evhns-aiplat-dev-eus` | Standard, 1 throughput unit (about USD 22 a month). No SAS keys. Admits the AKS and APIM subnets and, in DEV, `operator_ips` (read only: Data Receiver for `operator_object_ids`) |
 | Event hubs | `evh-mcp-exchanges`, `evh-llm-requests` | One per sender, so each identity can write only its own audit trail |
 | Storage account | `staiplatevdeveus` | Evidence. No keys, no IP allowed; trusted services and the AKS subnets only |
 | Containers | `outbox`, `evidence` | `evidence` is immutable (1 day, unlocked in DEV; 365 days, locked by default) |
@@ -14,7 +14,7 @@ The environment's data services, with diagnostics and alerts for them.
 | Alerts | `alert-aiplat-<what>-dev-eus` | Azure OpenAI throttling, Event Hubs throttling, Event Hubs server errors. Off in DEV (`alerts_enabled = false`) |
 
 DEV-only choices in `environments/dev/data.tfvars`:
-- `operator_access_enabled = true`: operators may add secrets and call the model from their IPs. Off by default.
+- `operator_access_enabled = true`: operators may add secrets, call the model and read the audit hubs from their IPs. Off by default.
 - `capture_enabled = false`: Event Hubs Capture costs about USD 73 a month. On by default.
 - Purge protection off and 7-day recovery on Key Vault, so a destroy frees the name.
 

@@ -4,7 +4,8 @@ The audit pipeline (plan D7): an Event Hubs namespace with its hubs, and the evi
 
 ## What it guarantees
 
-- Event Hubs: no SAS keys, TLS 1.2, admits only listed subnets (none means public access off), system-assigned identity.
+- Event Hubs: no SAS keys, TLS 1.2, admits only listed subnets and IPs (none means public access off), system-assigned identity.
+- Readers (`event_hubs_reader_principal_ids`) get Azure Event Hubs Data Receiver on the namespace: they can read every hub, not send or manage. None by default.
 - Capture (on by default) copies every event into `evidence`, written with the namespace's own identity.
 - Storage: no account keys, no anonymous access, no IP allowed; only trusted Azure services and listed subnets pass.
 - Time-based immutability on `evidence` (365 days, locked, by default).

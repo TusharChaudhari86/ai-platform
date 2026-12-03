@@ -56,6 +56,9 @@ module "audit" {
   event_hub_retention_days      = var.event_hub_retention_days
   capture_enabled               = var.capture_enabled
   event_hubs_allowed_subnet_ids = concat(local.aks_subnet_ids, local.apim_subnet_ids)
+  # Operators read the audit stream from their IPs (sandbox Audit tab); empty when operator access is off.
+  event_hubs_allowed_ips          = local.operator_ips
+  event_hubs_reader_principal_ids = local.operator_object_ids
 
   storage_account_name        = local.names.evidence_storage
   outbox_container_name       = local.names.outbox_container
