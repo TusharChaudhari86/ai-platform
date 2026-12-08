@@ -53,6 +53,15 @@ run "token_columns_are_on_edge_and_gateway" {
   }
 }
 
+run "access_changes_record_what_the_admin_ui_changed" {
+  command = plan
+
+  assert {
+    condition     = length(setsubtract(["Producer", "TargetType", "TargetId", "RequestId", "ApproverOid", "GroupName", "MemberOid", "OperatorOid"], [for c in output.tables.access_change.columns : c.name])) == 0
+    error_message = "access_change needs the producer, the target, the request and the approver as well as the membership columns."
+  }
+}
+
 run "rejects_names_without_cl" {
   command = plan
 

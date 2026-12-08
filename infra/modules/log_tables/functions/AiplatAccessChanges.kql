@@ -1,9 +1,12 @@
-// Who changed access: access group membership (grant_access.py) and, from the
-// Azure Activity Log, kill switch values, API policies and role assignments.
+// Who changed access: group membership (grant_access.py), every Entra and APIM
+// change the admin UI's reconciler applies and, from the Azure Activity Log,
+// kill switch values, API policies and role assignments.
 let groups = ${access_change}
     | summarize arg_max(TimeGenerated, *) by EventId
-    | project TimeGenerated, Environment, Source = "grant_access", Action, Target = GroupName,
-        Member = iff(isnotempty(MemberUpn), MemberUpn, MemberOid), Operator = OperatorOid, Reason, Result;
+    | project TimeGenerated, Environment, Source = iff(isnotempty(Producer), Producer, "grant-access"), Action,
+        Target = iff(isnotempty(TargetType), strcat(TargetType, ":", GroupName), GroupName),
+        Member = iff(isnotempty(MemberUpn), MemberUpn, MemberOid), Operator = OperatorOid, Reason, Result,
+        RequestId, Approver = ApproverOid;
 union isfuzzy=true groups, (AzureActivity
     | where CategoryValue == "Administrative" and ActivityStatusValue in ("Success", "Succeeded")
     | where OperationNameValue has_any ("APIMANAGEMENT/SERVICE/NAMEDVALUES/", "APIMANAGEMENT/SERVICE/APIS/POLICIES/", "AUTHORIZATION/ROLEASSIGNMENTS/")

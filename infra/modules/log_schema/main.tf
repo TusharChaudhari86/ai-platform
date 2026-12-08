@@ -88,8 +88,10 @@ locals {
       { name = "ViaOutbox", type = "boolean" },
     ])
 
-    # One row per access group membership change.
+    # One row per access change: group membership (grant_access.py) or any
+    # Entra/APIM change the admin UI's reconciler applies (TargetType set).
     access_change = concat(local.event, [
+      { name = "Producer", type = "string" },
       { name = "Action", type = "string" },
       { name = "GroupName", type = "string" },
       { name = "GroupId", type = "string" },
@@ -98,6 +100,10 @@ locals {
       { name = "OperatorOid", type = "string" },
       { name = "Reason", type = "string" },
       { name = "Result", type = "string" },
+      { name = "TargetType", type = "string" },
+      { name = "TargetId", type = "string" },
+      { name = "RequestId", type = "string" },
+      { name = "ApproverOid", type = "string" },
     ])
 
     # The consumer's own health, one row per hub and partition per minute.
