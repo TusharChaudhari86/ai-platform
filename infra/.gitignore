@@ -13,3 +13,6 @@ modules/**/.terraform.lock.hcl
 # Python caches (stacks/env/identity/grant_access.py and its tests)
 __pycache__/
 .pytest_cache/
+
+# Access-change events grant_access.py could not send yet (logging plan L7).
+.access-events.spool

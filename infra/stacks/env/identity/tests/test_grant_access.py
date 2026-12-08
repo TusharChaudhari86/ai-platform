@@ -110,3 +110,39 @@ def test_unexpected_graph_errors_are_raised_with_context() -> None:
 def test_describe_lists_what_a_group_grants() -> None:
     assert ga.describe(GROUPS["LLM"]) == "LLM models: gpt-5-mini"
     assert ga.describe(GROUPS["SSO"]) == "SSO apps: ai-platform-poc"
+
+
+# --- Access-change events (logging plan L7) ----------------------------------------
+
+GROUP = {"display_name": "RES-AIPLAT-DEV-LLM", "object_id": "g-1"}
+PERSON = {"id": "u-1", "userPrincipalName": "jdoe@contoso.com"}
+
+
+def test_access_event_is_a_typed_cloud_event_with_ids_only() -> None:
+    event = ga.access_event("dev", "added", GROUP, PERSON, "op-1", "REQ-42")
+    assert event["type"] == "com.aiplat.access.change.v1" and event["source"] == "/aiplat/dev/grant-access"
+    assert event["data"] == {"action": "add", "group_name": "RES-AIPLAT-DEV-LLM", "group_id": "g-1", "member_oid": "u-1",
+                             "member_upn": "jdoe@contoso.com", "operator_oid": "op-1", "reason": "REQ-42", "result": "success"}
+    assert ga.access_event("dev", "not a member", GROUP, PERSON, "op-1", "x")["data"]["result"] == "no-op"
+
+
+def test_unsent_events_are_spooled_and_sent_first_next_time(tmp_path: Path) -> None:
+    spool = tmp_path / "spool"
+    first = ga.access_event("dev", "added", GROUP, PERSON, "op", "r1")
+    second = ga.access_event("dev", "removed", GROUP, PERSON, "op", "r2")
+
+    def down(_: dict[str, Any]) -> None:
+        raise ConnectionError("hub down")
+
+    assert ga.send_or_spool([first], down, spool) == 0 and spool.exists()
+    sent: list[dict[str, Any]] = []
+    assert ga.send_or_spool([second], sent.append, spool) == 2
+    assert [e["id"] for e in sent] == [first["id"], second["id"]] and not spool.exists()
+
+
+def test_token_oid_reads_the_operator() -> None:
+    import base64
+    import json
+
+    payload = base64.urlsafe_b64encode(json.dumps({"oid": "op-9"}).encode()).decode().rstrip("=")
+    assert ga.token_oid(f"h.{payload}.s") == "op-9"
