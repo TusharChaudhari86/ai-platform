@@ -64,7 +64,7 @@ stacks/env/gateway/deploy-stub.sh dev delete
 
 - Envoy checks Entra's signature, issuer, expiry, audience (mcp-gateway API), `azp` (platform API), and `mcp.forward` with an access group that grants `echo` (user) or `MCP.Forward.All` (app); otherwise 401 or 403. `deploy-stub.sh` fills in the groups from the reconciler's outputs file; redeploy after changing which groups grant `echo`. It fetches Entra's keys before it accepts traffic.
 - Envoy removes the token, then passes `x-token-aud`, `x-token-azp`, `x-token-oid`, `x-token-scp`, `x-token-roles`, `x-token-groups` to the echo server so tests can see what was verified. Envoy sends list claims (`roles`, `groups`) as base64-encoded JSON.
-- It copies `echo-server:0.9.2` and `envoy:v1.39.6` into the zone registry on first use.
+- With a zone registry it copies `echo-server:0.9.2` and `envoy:v1.39.6` into it on first use; without one (DEV) AKS pulls them from Docker Hub.
 - It runs with **no Azure identity and no Kubernetes token**, non-root, read-only, with the echo server's file, environment and host features off.
 - Internal load balancer at the `echo` server's backend address in `access.yaml` (an entry of `approved_mcp_backends`); a network policy admits only the APIM subnet, and only Envoy's port.
 - The record, policy, credential, call and inspect steps of the diagram belong to the real mcp-gateway service.

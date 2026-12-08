@@ -18,13 +18,23 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TF="$HERE/../../../tf"
 RECONCILED="${AIPLAT_RECONCILED:-$HERE/../../../../admin-ui/state/$ENV_NAME/outputs.json}"
 [[ -f "$RECONCILED" ]] || { echo "No $RECONCILED; run Plan and Apply in the local admin UI for $ENV_NAME first" >&2; exit 1; }
-# Images and where they are copied from; AKS pulls only from the zone's registry.
+# Public images. With a zone registry they are copied into it once and AKS
+# pulls them from there; without one (DEV) AKS pulls them from Docker Hub.
 IMAGES=("echo-server:0.9.2=docker.io/ealen/echo-server:0.9.2" "envoy:v1.39.6=docker.io/envoyproxy/envoy:v1.39.6")
 
 STUB="$("$TF" "$ENV_NAME" gateway output -json stub)"
 RG="$(jq -r .resource_group <<<"$STUB")"
 AKS="$(jq -r .aks_name <<<"$STUB")"
-REGISTRY="$(jq -r .registry_name <<<"$STUB")"
+REGISTRY="$(jq -r '.registry_name // empty' <<<"$STUB")"
+image_ref() {
+  local entry
+  for entry in "${IMAGES[@]}"; do
+    [[ "${entry%%=*}" == "$1" ]] || continue
+    if [[ -n "$REGISTRY" ]]; then echo "$REGISTRY.azurecr.io/$1"; else echo "${entry#*=}"; fi
+  done
+}
+ENVOY_IMAGE="$(image_ref envoy:v1.39.6)"
+ECHO_IMAGE="$(image_ref echo-server:0.9.2)"
 APIM_CIDR="$(jq -r .apim_subnet_prefix <<<"$STUB")"
 LB_IP="$(jq -r '.mcp_servers.echo.backend_url // empty' "$RECONCILED" | sed -E 's#^https?://##')"
 [[ -n "$LB_IP" ]] || { echo "No 'echo' MCP server in admin-ui/config/$ENV_NAME/access.yaml (or not applied yet)" >&2; exit 1; }
@@ -50,7 +60,7 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-sed -e "s|__REGISTRY__|$REGISTRY.azurecr.io|" -e "s|__LB_IP__|$LB_IP|" -e "s|__APIM_CIDR__|$APIM_CIDR|" \
+sed -e "s|__ENVOY_IMAGE__|$ENVOY_IMAGE|" -e "s|__ECHO_IMAGE__|$ECHO_IMAGE|" -e "s|__LB_IP__|$LB_IP|" -e "s|__APIM_CIDR__|$APIM_CIDR|" \
   -e "s|__TENANT_ID__|$TENANT_ID|g" -e "s|__GATEWAY_CLIENT_ID__|$GATEWAY_CLIENT_ID|g" -e "s|__FORWARDER_CLIENT_ID__|$FORWARDER_CLIENT_ID|g" \
   -e "s#__ECHO_GROUPS_REGEX__#$ECHO_GROUPS_REGEX#g" \
   "$HERE/k8s/echo-stub.yaml" >"$WORK/echo-stub.yaml"
@@ -61,8 +71,8 @@ if grep -q "__[A-Z_]*__" "$WORK/echo-stub.yaml"; then
 fi
 
 if [[ "$ACTION" == "apply" ]]; then
-  # Copy each image into the zone's registry once.
-  for entry in "${IMAGES[@]}"; do
+  # Copy each image into the zone's registry once (only when there is one).
+  for entry in ${REGISTRY:+"${IMAGES[@]}"}; do
     image="${entry%%=*}"
     source="${entry#*=}"
     if ! az acr repository show --name "$REGISTRY" --image "$image" -o none 2>/dev/null; then
