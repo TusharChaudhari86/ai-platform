@@ -23,11 +23,13 @@ Owners are `operator_object_ids` from the zone values. "Assignment required" doe
 
 In production the access request process adds an approved user to the access group. In DEV, `grant_access.py` does the same Graph call. It reads the groups from this stack's `res_groups` output and signs in with your Azure CLI login. It needs [uv](https://docs.astral.sh/uv/), which installs `azure-identity` on first run.
 
+Every change is also logged (logging plan L7): an access-change event with your object ID and `--reason` goes to `evh-llm-requests` (you have Data Sender on it) and appears in `AiplatAccessChanges()`. If the hub cannot be reached, the event waits in `.access-events.spool` and is sent on the next run.
+
 ```bash
 # from infra/; omit the arguments to be asked for each value
-stacks/env/identity/grant_access.py dev jdoe@your-organisation LLM,MCP
-stacks/env/identity/grant_access.py dev jdoe@your-organisation SSO
-stacks/env/identity/grant_access.py dev jdoe@your-organisation MCP --remove
+stacks/env/identity/grant_access.py dev jdoe@your-organisation LLM,MCP --reason REQ-1234
+stacks/env/identity/grant_access.py dev jdoe@your-organisation SSO --reason REQ-1235
+stacks/env/identity/grant_access.py dev jdoe@your-organisation MCP --remove --reason REQ-1236
 # unit tests
 uv run --with pytest --with azure-identity pytest stacks/env/identity/tests
 ```

@@ -6,9 +6,11 @@ The environment's data services, with diagnostics and alerts for them.
 |---|---|---|
 | Key Vault | `kv-aiplat-dev-eus` | Standard, Azure RBAC only. Admits the AKS subnets and, in DEV, `operator_ips` |
 | Event Hubs namespace | `evhns-aiplat-dev-eus` | Standard, 1 throughput unit (about USD 22 a month). No SAS keys. Admits the AKS and APIM subnets and, in DEV, `operator_ips` (read only: Data Receiver for `operator_object_ids`) |
-| Event hubs | `evh-mcp-exchanges`, `evh-llm-requests` | One per sender, so each identity can write only its own audit trail |
+| Event hubs | `evh-mcp-exchanges`, `evh-llm-requests` | One per path. Carry capture events and the log events of the logging plan (APIM edge events, gateway call events, access changes), told apart by CloudEvents `type`. 7 days in DEV (free on Standard) |
+| Consumer group | `log-ingest` on both hubs | log-ingest's own position; the operators' reader keeps `$Default` |
 | Storage account | `staiplatevdeveus` | Evidence. No keys, no IP allowed; trusted services and the AKS subnets only |
-| Containers | `outbox`, `evidence` | `evidence` is immutable (1 day, unlocked in DEV; 365 days, locked by default) |
+| Containers | `outbox`, `evidence`, `log-checkpoints`, `log-quarantine` | `evidence` is immutable (1 day, unlocked in DEV; 365 days, locked by default); in DEV evidence blobs are deleted 1 day after creation (`evidence_delete_after_days`) |
+| Data collection rule | `dcr-aiplat-logs-dev-eus` | Direct kind: log-ingest posts rows to its own endpoint, which writes them into the zone workspace's `Aiplat*_CL` tables (see output `log_ingestion`) |
 | Azure OpenAI | `oai-aiplat-dev-eus` | No API keys. Admits the APIM subnet, the AKS subnets (mcp-gateway, plan D26) and, in DEV, `operator_ips` |
 | Model deployment | `gpt-5-mini` | GlobalStandard, 1,000 tokens per minute; pay per token |
 | Alerts | `alert-aiplat-<what>-dev-eus` | Azure OpenAI throttling, Event Hubs throttling, Event Hubs server errors. Off in DEV (`alerts_enabled = false`) |

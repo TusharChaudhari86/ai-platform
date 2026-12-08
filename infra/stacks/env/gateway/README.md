@@ -66,6 +66,21 @@ stacks/env/gateway/deploy-stub.sh dev delete
 - The record, policy, credential, call and inspect steps of the diagram belong to the real mcp-gateway service.
 - AKS creates a second load balancer for it, about USD 0.60 a day; delete the stand-in when not testing.
 
+## Logs (logging plan)
+
+Both APIs include the `aiplat-edge-event` policy fragment at every exit, so each request produces exactly one edge event (authentication, token exchange, authorization, token usage) on its path's audit hub; log-ingest (repository `mcp-gateway`) writes it to `AiplatEdge_CL`. `log_user_upn` and `log_client_ip` (on in DEV) add personal data to the events.
+
+End-to-end check, after `deploy/deploy.sh dev` in `mcp-gateway` and `onboarding/test-app.sh dev` (for the app secret):
+
+```bash
+# from infra/; about 10 minutes, most of it waiting for ingestion
+stacks/env/gateway/test-logging.py dev
+# without the rate limit, token limit and kill switch scenarios
+stacks/env/gateway/test-logging.py dev --skip-slow
+```
+
+It switches the global kill switch on for a few seconds and adds you to (then removes you from) an access group you are not in.
+
 ## Try it
 
 ```bash
