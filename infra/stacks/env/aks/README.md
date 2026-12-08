@@ -21,7 +21,7 @@ az aks start -g rg-aiplat-dev-eus --name aks-aiplat-dev-eus
 
 The cluster must be running for `plan` and `apply` of this stack.
 
-DEV-only choices in `environments/dev/aks.tfvars`: Free tier, one pool, `run_command_enabled = true` (no VPN, so `kubectl` runs through `az aks command invoke`), Container Insights and control-plane logs off (they would use up the 100 MB daily log cap).
+DEV-only choices in `environments/dev/aks.tfvars`: Free tier, one pool, `private_cluster_enabled = false` (no VPN, so the API server is public but admitted only from `operator_ips`; sign in with `az aks get-credentials` and `kubelogin convert-kubeconfig -l azurecli`), `run_command_enabled = true` (fallback through `az aks command invoke`), Container Insights and control-plane logs off (they would use up the 100 MB daily log cap).
 
 Needs: `foundation`, `data` (the identity's rights point at its resources), `shared` (registry). Registered: `Microsoft.ContainerService`, `Microsoft.Compute`, feature `EncryptionAtHost`. Quota: 4 vCPUs of `standardDalv6Family`.
 
