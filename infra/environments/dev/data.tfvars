@@ -7,10 +7,12 @@ key_vault_soft_delete_retention_days = 7
 key_vault_purge_protection_enabled   = false
 
 # Cheapest tier with Capture (Basic has none): Standard, 1 throughput unit,
-# about USD 22 a month whether used or not. Shortest retention.
+# about USD 22 a month whether used or not. 7-day retention is included in
+# Standard at no extra cost: log-ingest catches up after the cluster was
+# stopped for up to a week (logging plan L1).
 event_hubs_sku           = "Standard"
 event_hubs_capacity      = 1
-event_hub_retention_days = 1
+event_hub_retention_days = 7
 
 # Capture costs about USD 0.10 an hour (USD 73 a month); off in DEV.
 capture_enabled = false
@@ -19,6 +21,10 @@ capture_enabled = false
 evidence_replication    = "LRS"
 evidence_retention_days = 1
 evidence_policy_locked  = false
+
+# Evidence blobs written by log-ingest are deleted once their 1-day
+# immutability is over (logging plan, section 12, item 7).
+evidence_delete_after_days = 1
 
 # Cheapest chat model this subscription has quota for, on GlobalStandard (pay
 # per token), smallest capacity (1 = 1,000 tokens per minute).

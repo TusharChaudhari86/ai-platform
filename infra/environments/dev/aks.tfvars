@@ -43,3 +43,7 @@ alerts_enabled = false
 # The governance gateway (repository mcp-gateway, plan D26) runs in DEV and
 # signs in with this workload identity.
 mcp_gateway_identity_enabled = true
+
+# log-ingest (logging plan L3) runs in DEV next to mcp-gateway and signs in
+# with this workload identity.
+log_ingest_identity_enabled = true

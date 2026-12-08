@@ -67,6 +67,35 @@ module "audit" {
   evidence_allowed_subnet_ids = local.aks_subnet_ids
   evidence_retention_days     = var.evidence_retention_days
   evidence_policy_locked      = var.evidence_policy_locked
+
+  # Log pipeline (logging plan L3, L7, L13): log-ingest's own position in each
+  # hub, its checkpoints and rejects, evidence clean-up, and operators sending
+  # access-change events from grant_access.py.
+  consumer_groups = [local.names.log_consumer_group]
+  extra_container_names = {
+    log_checkpoints = local.names.log_checkpoints_container
+    log_quarantine  = local.names.log_quarantine_container
+  }
+  evidence_delete_after_days     = var.evidence_delete_after_days
+  event_hub_sender_principal_ids = { llm_requests = local.operator_object_ids }
+}
+
+# Where log-ingest posts rows: a Direct rule into the zone workspace's log tables.
+module "log_schema" {
+  source = "../../../modules/log_schema"
+
+  table_names = local.zone_names.log_tables
+}
+
+module "log_dcr" {
+  source = "../../../modules/log_dcr"
+
+  name                = local.names.log_dcr
+  resource_group_name = local.names.resource_group
+  location            = var.location
+  tags                = local.tags
+  workspace_id        = local.zone_ids.log_analytics
+  tables              = module.log_schema.tables
 }
 
 # Only APIM calls the models in normal use (plan D1).

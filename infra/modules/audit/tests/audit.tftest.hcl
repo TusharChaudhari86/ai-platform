@@ -210,3 +210,57 @@ run "rejects_retention_over_7_days" {
 
   expect_failures = [var.event_hub_retention_days]
 }
+
+run "log_consumer_containers_lifecycle_and_senders" {
+  command = plan
+
+  variables {
+    consumer_groups                = ["log-ingest"]
+    extra_container_names          = { checkpoints = "log-checkpoints", quarantine = "log-quarantine" }
+    evidence_retention_days        = 1
+    evidence_delete_after_days     = 1
+    event_hub_sender_principal_ids = { llm_requests = ["00000000-0000-0000-0000-0000000000a1"] }
+  }
+
+  assert {
+    condition = (
+      toset(keys(azurerm_eventhub_consumer_group.this)) == toset(["mcp_exchanges/log-ingest", "llm_requests/log-ingest"]) &&
+      azurerm_storage_container.extra["checkpoints"].name == "log-checkpoints" &&
+      azurerm_storage_container.extra["quarantine"].container_access_type == "private"
+    )
+    error_message = "The consumer group is on every hub; extra containers are private."
+  }
+
+  assert {
+    condition = (
+      azurerm_storage_management_policy.evidence[0].rule[0].actions[0].base_blob[0].delete_after_days_since_creation_greater_than == 1 &&
+      azurerm_storage_management_policy.evidence[0].rule[0].filters[0].prefix_match == toset(["evidence/"])
+    )
+    error_message = "Evidence is deleted after its retention, and nothing else."
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.sender) == 1 && azurerm_role_assignment.sender["llm_requests/00000000-0000-0000-0000-0000000000a1"].role_definition_name == "Azure Event Hubs Data Sender"
+    error_message = "Senders get Data Sender on their hub only."
+  }
+}
+
+run "evidence_kept_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_storage_management_policy.evidence) == 0 && length(azurerm_eventhub_consumer_group.this) == 0
+    error_message = "No deletion and no extra consumer groups unless asked."
+  }
+}
+
+run "rejects_deleting_evidence_before_its_retention" {
+  command = plan
+
+  variables {
+    evidence_retention_days    = 30
+    evidence_delete_after_days = 7
+  }
+
+  expect_failures = [var.evidence_delete_after_days]
+}

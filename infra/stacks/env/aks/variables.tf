@@ -99,3 +99,15 @@ variable "mcp_gateway_identity_enabled" {
   type        = bool
   default     = true
 }
+
+variable "log_ingest_identity_enabled" {
+  description = "Create log-ingest's workload identity and rights (logging plan L3). Turn on when the service is deployed."
+  type        = bool
+  default     = false
+}
+
+variable "log_ingest_service_account" {
+  description = "Kubernetes service account log-ingest runs as, in mcp_gateway_namespace."
+  type        = string
+  default     = "log-ingest"
+}

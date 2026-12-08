@@ -136,3 +136,42 @@ variable "evidence_policy_locked" {
   type        = bool
   default     = true
 }
+
+variable "consumer_groups" {
+  description = "Consumer groups created on every hub, besides $Default."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for g in var.consumer_groups : can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$", g)) && g != "$Default"])
+    error_message = "Consumer group names are letters, digits, dot, dash and underscore, at most 50 characters, and not $Default."
+  }
+}
+
+variable "extra_container_names" {
+  description = "More private containers in the evidence account, by key (not immutable)."
+  type        = map(string)
+  default     = {}
+}
+
+variable "evidence_delete_after_days" {
+  description = "Delete evidence blobs this many days after creation; null keeps them. Must not be shorter than evidence_retention_days."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.evidence_delete_after_days == null || try(var.evidence_delete_after_days >= var.evidence_retention_days, false)
+    error_message = "evidence_delete_after_days must be at least evidence_retention_days."
+  }
+}
+
+variable "event_hub_sender_principal_ids" {
+  description = "Object IDs that may send to one hub (Azure Event Hubs Data Sender on that hub), by hub key."
+  type        = map(list(string))
+  default     = {}
+
+  validation {
+    condition     = alltrue([for hub in keys(var.event_hub_sender_principal_ids) : contains(keys(var.event_hubs), hub)])
+    error_message = "event_hub_sender_principal_ids keys must be hub keys of event_hubs."
+  }
+}

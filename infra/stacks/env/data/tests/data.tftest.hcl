@@ -136,3 +136,15 @@ run "alerts_can_be_turned_off" {
     error_message = "alerts_enabled = false creates no alert rules (DEV)."
   }
 }
+
+run "log_pipeline_resources" {
+  command = plan
+
+  assert {
+    condition = (
+      module.log_dcr.streams.edge == "Custom-AiplatEdge_CL" &&
+      module.log_schema.tables.pipeline.name == "AiplatPipeline_CL"
+    )
+    error_message = "The data collection rule declares every log table's stream."
+  }
+}

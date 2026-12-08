@@ -140,3 +140,30 @@ run "mcp_gateway_identity_can_wait_for_the_service" {
     error_message = "Without the real mcp-gateway, no workload identity or rights are created."
   }
 }
+
+run "log_ingest_identity_reads_hubs_writes_evidence_and_posts_logs" {
+  command = plan
+
+  variables {
+    log_ingest_identity_enabled = true
+  }
+
+  assert {
+    condition = (
+      module.log_ingest_identity[0].name == "id-aiplat-logingest-dev-eus" &&
+      length(module.log_ingest_identity[0].role_assignments) == 9 &&
+      module.log_ingest_identity[0].role_assignments["log_ingestion"].role == "Monitoring Metrics Publisher" &&
+      endswith(module.log_ingest_identity[0].role_assignments["log_ingestion"].scope, "/dataCollectionRules/dcr-aiplat-logs-dev-eus")
+    )
+    error_message = "log-ingest gets exactly its nine rights."
+  }
+}
+
+run "log_ingest_identity_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = output.log_ingest_identity == null
+    error_message = "No identity until the service is deployed."
+  }
+}

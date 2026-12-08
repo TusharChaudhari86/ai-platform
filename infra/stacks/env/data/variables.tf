@@ -100,3 +100,9 @@ variable "alerts_enabled" {
   type        = bool
   default     = true
 }
+
+variable "evidence_delete_after_days" {
+  description = "Delete evidence blobs this many days after creation, once immutability allows it; null keeps them."
+  type        = number
+  default     = null
+}

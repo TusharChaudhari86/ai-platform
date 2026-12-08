@@ -24,9 +24,12 @@ output "storage_account_name" {
 }
 
 output "container_ids" {
-  description = "Outbox and evidence container IDs."
-  value = {
-    outbox   = azurerm_storage_container.outbox.id
-    evidence = azurerm_storage_container.evidence.id
-  }
+  description = "Container IDs: outbox, evidence and the extra ones, by key."
+  value = merge(
+    { for key, c in azurerm_storage_container.extra : key => c.id },
+    {
+      outbox   = azurerm_storage_container.outbox.id
+      evidence = azurerm_storage_container.evidence.id
+    },
+  )
 }

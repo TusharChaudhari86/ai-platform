@@ -27,3 +27,12 @@ output "alerts" {
   description = "Alert rule names."
   value       = module.monitoring.alert_names
 }
+
+output "log_ingestion" {
+  description = "Where log-ingest posts rows (logging plan L3): the rule's endpoint, immutable ID and streams."
+  value = {
+    endpoint     = module.log_dcr.logs_ingestion_endpoint
+    immutable_id = module.log_dcr.immutable_id
+    streams      = module.log_dcr.streams
+  }
+}

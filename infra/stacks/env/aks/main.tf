@@ -70,6 +70,35 @@ module "mcp_gateway_identity" {
   }
 }
 
+# log-ingest (logging plan L3, L13, L14) reads both audit hubs with its own
+# consumer group, re-sends outbox events to them, writes evidence blobs,
+# checkpoints and rejects, and posts rows to the log data collection rule.
+# Runs next to mcp-gateway, as its own service account. Off until deployed.
+module "log_ingest_identity" {
+  source = "../../../modules/workload_identity"
+  count  = var.log_ingest_identity_enabled ? 1 : 0
+
+  name                = local.names.identities.log_ingest
+  resource_group_name = local.names.resource_group
+  location            = var.location
+  tags                = local.tags
+  oidc_issuer_url     = module.aks.oidc_issuer_url
+  namespace           = var.mcp_gateway_namespace
+  service_account     = var.log_ingest_service_account
+
+  role_assignments = {
+    read_mcp      = { scope = local.ids.event_hubs["mcp_exchanges"], role = "Azure Event Hubs Data Receiver" }
+    read_llm      = { scope = local.ids.event_hubs["llm_requests"], role = "Azure Event Hubs Data Receiver" }
+    replay_mcp    = { scope = local.ids.event_hubs["mcp_exchanges"], role = "Azure Event Hubs Data Sender" }
+    replay_llm    = { scope = local.ids.event_hubs["llm_requests"], role = "Azure Event Hubs Data Sender" }
+    evidence      = { scope = local.ids.evidence_container, role = "Storage Blob Data Contributor" }
+    outbox        = { scope = local.ids.outbox_container, role = "Storage Blob Data Contributor" }
+    checkpoints   = { scope = local.ids.log_containers.checkpoints, role = "Storage Blob Data Contributor" }
+    quarantine    = { scope = local.ids.log_containers.quarantine, role = "Storage Blob Data Contributor" }
+    log_ingestion = { scope = local.ids.log_dcr, role = "Monitoring Metrics Publisher" }
+  }
+}
+
 module "monitoring" {
   source = "../../../modules/monitoring"
 
