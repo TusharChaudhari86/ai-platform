@@ -199,3 +199,11 @@ def test_policy_and_body_changes_carry_a_digest_of_their_content(world: World) -
     policy = next(c for c in changes if c.target == "apis/llm/policies/policy")
     group = next(c for c in changes if c.kind == "group" and c.action == "update")
     assert len(policy.digest) == 64 and len(group.digest) == 64
+
+
+def test_group_owners_are_part_of_the_fingerprint(world: World) -> None:
+    before = plan(world.ctx(), PHASES).fingerprint
+    world.platform = PlatformConfig.model_validate(
+        {**platform_dict(), "owners": ["00000000-0000-0000-0000-0000000000a9"]}
+    )
+    assert plan(world.ctx(), PHASES).fingerprint != before

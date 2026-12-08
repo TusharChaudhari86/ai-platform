@@ -179,29 +179,32 @@ def groups(ctx: Ctx) -> list[Change]:
         body = d.group_body(ctx.tf, ctx.access, key)
         current = live.get(body["displayName"])
         if current is None:
+            # The digest covers exactly what is written, owners included.
+            payload = {**body, "owners@odata.bind": owners}
             changes.append(
                 Change(
                     "group",
                     body["displayName"],
                     "create",
                     "security group",
-                    run=partial(directory.create_group, {**body, "owners@odata.bind": owners}),
+                    run=partial(directory.create_group, payload),
                     undo=lambda obj: directory.delete_group(obj["id"]) if obj else None,
                     record=d.group_key(key),
-                    digest=payload_digest(body),
+                    digest=payload_digest(payload),
                 )
             )
             continue
         ctx.remember(d.group_key(key), current)
         if current.get("description") != body["description"]:
+            patch = {"description": body["description"]}
             changes.append(
                 Change(
                     "group",
                     body["displayName"],
                     "update",
                     "description",
-                    run=partial(directory.update_group, current["id"], {"description": body["description"]}),
-                    digest=payload_digest(body["description"]),
+                    run=partial(directory.update_group, current["id"], patch),
+                    digest=payload_digest(patch),
                 )
             )
     return changes
