@@ -1,1 +1,0 @@
-../../_common/env_variables.tf

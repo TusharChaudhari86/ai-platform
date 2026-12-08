@@ -1,1 +1,1 @@
-../../_common/versions_both.tf
+../../_common/versions_azurerm.tf

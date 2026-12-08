@@ -2,8 +2,10 @@
 # Deploys (or removes) the mcp-gateway stand-in (Envoy checking server tokens,
 # in front of an echo server) on an environment's private AKS cluster through
 # `az aks command invoke`, since the API server is not reachable from a laptop.
-# Names, addresses and IDs come from the gateway stack's `stub` output, so the
-# same script serves every environment.
+# Azure names come from the gateway stack's `stub` output; Entra IDs, the echo
+# server's address and the groups that grant it come from the admin UI
+# reconciler's outputs file (admin-ui/state/<env>/outputs.json). The same
+# script serves every environment.
 #
 # Usage: ./deploy-stub.sh <env> [apply|delete]      (default apply)
 set -euo pipefail
@@ -14,6 +16,8 @@ ACTION="${2:-apply}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TF="$HERE/../../../tf"
+RECONCILED="${AIPLAT_RECONCILED:-$HERE/../../../../admin-ui/state/$ENV_NAME/outputs.json}"
+[[ -f "$RECONCILED" ]] || { echo "No $RECONCILED; run Plan and Apply in the local admin UI for $ENV_NAME first" >&2; exit 1; }
 # Images and where they are copied from; AKS pulls only from the zone's registry.
 IMAGES=("echo-server:0.9.2=docker.io/ealen/echo-server:0.9.2" "envoy:v1.39.6=docker.io/envoyproxy/envoy:v1.39.6")
 
@@ -22,25 +26,25 @@ RG="$(jq -r .resource_group <<<"$STUB")"
 AKS="$(jq -r .aks_name <<<"$STUB")"
 REGISTRY="$(jq -r .registry_name <<<"$STUB")"
 APIM_CIDR="$(jq -r .apim_subnet_prefix <<<"$STUB")"
-LB_IP="$(jq -r '.servers.echo // empty' <<<"$STUB" | sed -E 's#^https?://##')"
-[[ -n "$LB_IP" ]] || { echo "mcp_servers has no 'echo' entry in environments/$ENV_NAME/gateway.tfvars" >&2; exit 1; }
-TENANT_ID="$(jq -r .tenant_id <<<"$STUB")"
-GATEWAY_CLIENT_ID="$(jq -r .gateway_api_client_id <<<"$STUB")"
-FORWARDER_CLIENT_ID="$(jq -r .forwarder_client_id <<<"$STUB")"
+LB_IP="$(jq -r '.mcp_servers.echo.backend_url // empty' "$RECONCILED" | sed -E 's#^https?://##')"
+[[ -n "$LB_IP" ]] || { echo "No 'echo' MCP server in admin-ui/config/$ENV_NAME/access.yaml (or not applied yet)" >&2; exit 1; }
+TENANT_ID="$(jq -r .tenant_id "$RECONCILED")"
+GATEWAY_CLIENT_ID="$(jq -r .gateway_api.client_id "$RECONCILED")"
+FORWARDER_CLIENT_ID="$(jq -r .platform_api.client_id "$RECONCILED")"
 for id in "$TENANT_ID" "$GATEWAY_CLIENT_ID" "$FORWARDER_CLIENT_ID"; do
-  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "gateway stack output 'stub' lacks tenant or client IDs; apply the identity and gateway stacks first" >&2; exit 1; }
+  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "$RECONCILED lacks tenant or client IDs; apply in the admin UI first" >&2; exit 1; }
 done
 
 # Access groups that grant the echo server, as one anchored regex for Envoy.
 # None: no user gets through (fail closed); apps still do.
-ECHO_GROUPS="$(jq -r '(.server_group_ids.echo // []) | join(" ")' <<<"$STUB")"
+ECHO_GROUPS="$(jq -r '(.mcp_servers.echo.group_ids // []) | join(" ")' "$RECONCILED")"
 for id in $ECHO_GROUPS; do
-  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "server_group_ids.echo holds a value that is not a group ID" >&2; exit 1; }
+  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "mcp_servers.echo.group_ids holds a value that is not a group ID" >&2; exit 1; }
 done
 if [[ -n "$ECHO_GROUPS" ]]; then
   ECHO_GROUPS_REGEX="^($(tr ' ' '|' <<<"$ECHO_GROUPS"))\$"
 else
-  echo "No access group grants 'echo' (environments/$ENV_NAME/access.tfvars); users will get 403." >&2
+  echo "No access group grants 'echo' (admin-ui/config/$ENV_NAME/access.yaml); users will get 403." >&2
   ECHO_GROUPS_REGEX='^$'
 fi
 

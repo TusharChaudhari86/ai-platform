@@ -1,77 +1,78 @@
+# IDs and endpoints only. Entra IDs (tenant apps, groups) and APIM paths come
+# from the reconciler's outputs file, ai-platform/admin-ui/state/<env>/outputs.json.
+
 output "gateway_url" {
   description = "Base URL of the environment's APIM gateway."
   value       = data.azurerm_api_management.this.gateway_url
 }
 
-output "llm_path" {
-  description = "Path of the LLM API; append the Azure OpenAI path, for example /v1/chat/completions."
-  value       = module.llm_api.path
-}
+output "reconciler" {
+  description = "Azure resources the admin UI's reconciler configures (APIM) or points at (Event Hubs, OpenAI), and the Entra names it uses."
+  value = {
+    subscription_id = var.subscription_id
+    tenant_id       = var.tenant_id
+    environment     = var.environment
+    resource_group  = local.names.resource_group
 
-output "mcp_paths" {
-  description = "Path per MCP server."
-  value       = module.mcp_api.paths
-}
+    apim = {
+      id           = data.azurerm_api_management.this.id
+      name         = local.names.apim
+      gateway_url  = data.azurerm_api_management.this.gateway_url
+      principal_id = data.azurerm_api_management.this.identity[0].principal_id
+      token_exchange_identity = {
+        client_id    = data.azurerm_user_assigned_identity.apim_token_exchange.client_id
+        principal_id = data.azurerm_user_assigned_identity.apim_token_exchange.principal_id
+      }
+    }
+    mcp_gateway_url = var.mcp_gateway_url
 
-output "mcp_gateway_api_uri" {
-  description = "Identifier URI of the mcp-gateway API; APIM obtains server tokens for it."
-  value       = local.names.mcp_gateway_api_uri
-}
+    event_hubs_namespace = local.names.event_hubs_namespace
+    event_hubs_endpoint  = "${local.names.event_hubs_namespace}.servicebus.windows.net"
+    event_hubs           = { llm = local.names.event_hubs["llm_requests"], mcp = local.names.event_hubs["mcp_exchanges"] }
+    openai_endpoint      = "https://${local.names.openai}.openai.azure.com"
 
-output "platform_api_uri" {
-  description = "Identifier URI callers request tokens for."
-  value       = local.names.platform_api_uri
+    # Naming convention for the Entra objects the reconciler owns.
+    entra_names = {
+      platform_api              = local.names.platform_api
+      platform_api_uri          = local.names.platform_api_uri
+      vdi_client                = local.names.vdi_client
+      mcp_gateway_api           = local.names.mcp_gateway_api
+      mcp_gateway_api_uri       = local.names.mcp_gateway_api_uri
+      token_exchange_credential = local.names.token_exchange_credential
+      res_group_prefix          = local.names.res_group_prefix
+    }
+  }
 }
 
 output "stub" {
-  description = "What deploy-stub.sh needs to run the mcp-gateway stand-in."
+  description = "Azure side of what deploy-stub.sh needs to run the echo stand-in."
   value = {
     resource_group     = local.names.resource_group
     aks_name           = local.names.aks
     registry_name      = module.naming.zone.container_registry
     apim_subnet_prefix = data.azurerm_subnet.apim.address_prefixes[0]
-    servers            = { for name, server in local.mcp_servers : name => server.backend_url }
-
-    # What the stand-in checks on every server token.
-    tenant_id             = var.tenant_id
-    gateway_api_client_id = data.azuread_application.mcp_gateway_api.client_id
-    forwarder_client_id   = data.azuread_application.platform_api.client_id
-    server_group_ids      = module.res_groups.mcp_server_group_ids
   }
 }
 
 output "test" {
-  description = "What test-mcp.sh needs to check the MCP path end to end."
+  description = "Azure side of what test-mcp.sh needs to check the MCP path end to end."
   value = {
-    gateway_url           = data.azurerm_api_management.this.gateway_url
-    apim_name             = local.names.apim
-    resource_group        = local.names.resource_group
-    aks_name              = local.names.aks
-    platform_api_uri      = local.names.platform_api_uri
-    gateway_api_client_id = data.azuread_application.mcp_gateway_api.client_id
-    forwarder_client_id   = data.azuread_application.platform_api.client_id
-    kill_switch           = module.kill_switch.named_values
-    mcp_calls_per_minute  = var.mcp_calls_per_minute
-    res_groups            = { for key, g in module.res_groups.groups : key => g.display_name }
+    gateway_url    = data.azurerm_api_management.this.gateway_url
+    apim_name      = local.names.apim
+    resource_group = local.names.resource_group
+    aks_name       = local.names.aks
   }
 }
 
 output "service" {
-  description = "What the mcp-gateway repository's deploy script needs to run the governance gateway (plan D26). Names and IDs only, no secrets."
+  description = "Azure side of what the mcp-gateway repository's deploy script needs (plan D26). Names and IDs only, no secrets. Entra IDs come from the reconciler's outputs file."
   value = {
     resource_group     = local.names.resource_group
     aks_name           = local.names.aks
     registry_name      = module.naming.zone.container_registry
     apim_subnet_prefix = data.azurerm_subnet.apim.address_prefixes[0]
     gateway_url        = var.mcp_gateway_url
-    # MCP servers that go through the gateway, with the access groups that grant each.
-    servers         = { for name, s in var.mcp_servers : name => { group_ids = lookup(module.res_groups.mcp_server_group_ids, name, []) } if s.backend_url == null }
-    model_group_ids = module.res_groups.llm_model_group_ids
-
-    tenant_id              = var.tenant_id
-    gateway_api_client_id  = data.azuread_application.mcp_gateway_api.client_id
-    gateway_identifier_uri = local.names.mcp_gateway_api_uri
-    forwarder_client_id    = data.azuread_application.platform_api.client_id
+    tenant_id          = var.tenant_id
 
     key_vault_url        = "https://${local.names.key_vault}.vault.azure.net/"
     key_vault_name       = local.names.key_vault

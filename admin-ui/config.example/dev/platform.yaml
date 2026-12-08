@@ -1,0 +1,39 @@
+# Base APIM and Entra configuration for DEV, owned by the reconciler (not
+# Terraform). Edited by hand and reviewed in git; the admin UI shows it read-only.
+# Azure resources it builds on (APIM, Event Hubs, OpenAI, identities) are
+# procured by Terraform and read from its outputs.
+
+# Owners of the platform app registrations and of RES groups, besides the
+# operator who applies.
+owners:
+  - 00000000-0000-0000-0000-000000000000
+
+platform_api:
+  # Lets you test from the laptop with:
+  #   az account get-access-token --scope api://aiplat-platform-api-dev/llm.invoke
+  preauthorize_azure_cli: true
+
+apim:
+  # The DEV model deployment allows 1,000 tokens per minute in total, so one
+  # caller may use all of it.
+  llm_tokens_per_minute: 1000
+  # MCP calls per caller (app and user) per minute; above it APIM answers 429
+  # before asking Entra for a server token.
+  mcp_calls_per_minute: 60
+  # DEV only: show every token in the flow (no signatures) for the sandbox UI.
+  token_trace: true
+  # Edge events (logging plan L6): user principal name and client IP are
+  # recorded in DEV, where every user is a test account.
+  log_user_upn: true
+  log_client_ip: true
+  # Values the kill-switch named values get when they are created; the
+  # reconciler never overwrites them afterwards.
+  kill_switch_seed:
+    global: "false"
+    blocklist: none
+
+# Backends an MCP server may use besides mcp-gateway (SSRF allowlist). Exact
+# scheme://host[:port], no path. Only editable here, never from the UI.
+# 10.20.0.250: the echo stand-in (stacks/env/gateway/k8s/echo-stub.yaml).
+approved_mcp_backends:
+  - http://10.20.0.250

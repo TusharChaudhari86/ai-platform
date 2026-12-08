@@ -2,17 +2,30 @@
 
 Terraform for the AI platform. The design is in [../plans/ai_platform_plan.md](../plans/ai_platform_plan.md).
 
+**Terraform procures Azure resources only**: resource groups, network, Log
+Analytics, registry, APIM instance, Key Vault, Event Hubs, storage, Azure
+OpenAI, AKS, managed and workload identities, role assignments, monitoring.
+All configuration on top of them is owned elsewhere:
+
+- **APIM APIs, policies, loggers, kill-switch named values and every Entra
+  object** (platform API, mcp-gateway API, VDI client, access groups, app
+  roles, onboarded apps): the local admin UI's reconciler,
+  [`../admin-ui`](../admin-ui), from `admin-ui/config/<env>/`.
+- **Secrets**: added by hand to Key Vault; nothing creates them.
+- **mcp-gateway runtime settings**: the Helm chart in the `mcp-gateway` repository.
+
 ```text
 modules/                 reusable building blocks; no provider or backend configuration
 stacks/
   zone/                  deployed once per zone (nonprod, prod)
     bootstrap/  shared/
   env/                   deployed once per environment (dev, uat, prod)
-    foundation/  data/  apim/  aks/  identity/  gateway/  onboarding/
+    foundation/  data/  apim/  aks/  gateway/
+    identity/            retired stack: only grant_access.py remains
   _common/               files linked into every stack: variables, providers, backend
 environments/
   nonprod/               zone values: backend.hcl, zone.tfvars, <stack>.tfvars
-  dev/                   environment values: env.tfvars, <stack>.tfvars, access.tfvars, network.tfvars, onboarding/*.yaml
+  dev/                   environment values: env.tfvars, <stack>.tfvars, network.tfvars
 tf                       wrapper: ./tf <target> <stack> <command>
 scripts/                 check.sh, update-my-ip.sh, pre-commit-check.sh
 ```
@@ -37,9 +50,9 @@ scripts/                 check.sh, update-my-ip.sh, pre-commit-check.sh
 | 4 | [data](stacks/env/data) | env | Key Vault, Event Hubs, evidence storage, Azure OpenAI |
 | 5 | [apim](stacks/env/apim) | env | API Management instance (about 45 minutes) |
 | 6 | [aks](stacks/env/aks) | env | AKS cluster, mcp-gateway workload identity |
-| 7 | [identity](stacks/env/identity) | env | Access groups (RES), Entra platform API, developer-tools client, mcp-gateway API |
-| 8 | [gateway](stacks/env/gateway) | env | Kill switch, LLM API, MCP APIs with token exchange, APIM's rights |
-| 9 | [onboarding](stacks/env/onboarding) | env | Application manifests and their grants |
+| 7 | [gateway](stacks/env/gateway) | env | APIM's rights on the model and audit hubs; the mcp-gateway address |
+
+Then, outside Terraform: Plan and Apply in the [admin UI](../admin-ui) (Entra and APIM configuration), add the secrets to Key Vault, and deploy mcp-gateway.
 
 `apim` needs only `foundation`, so it can create while `data` and `aks` are applied.
 
@@ -60,7 +73,7 @@ Always use `./tf`, never `terraform` directly in a stack folder (a stack has no 
 What it guarantees:
 - The state key is always `<target>/<stack>.tfstate`, with a separate working directory per target and stack, so one stack can never read or write another's state.
 - A zone stack refuses an environment target, and the reverse.
-- Var files are layered: `environments/<zone>/zone.tfvars`, then `environments/<env>/env.tfvars`, then `environments/<target>/<stack>.tfvars`. A stack that links `_common/<x>_variables.tf` as `common_<x>.tf` also gets `environments/<env>/<x>.tfvars`: `access.tfvars` (access groups, plan D24) for identity, gateway and onboarding; `network.tfvars` (which subnets exist) for foundation, aks and data.
+- Var files are layered: `environments/<zone>/zone.tfvars`, then `environments/<env>/env.tfvars`, then `environments/<target>/<stack>.tfvars`. A stack that links `_common/<x>_variables.tf` as `common_<x>.tf` also gets `environments/<env>/<x>.tfvars`: `network.tfvars` (which subnets exist) for foundation, aks and data.
 
 ## Deploy an environment from nothing
 
@@ -74,11 +87,15 @@ az account set --subscription <subscription>
 ./tf nonprod shared plan && ./tf nonprod shared apply
 
 # environment
-for stack in foundation data apim aks identity gateway onboarding; do
+for stack in foundation data apim aks gateway; do
   ./tf dev $stack plan && ./tf dev $stack apply || break
 done
+
+# Entra and APIM configuration: Plan, then Apply, in the local admin UI
+make -C ../admin-ui run ENV=dev
+
+# secrets by hand (see mcp-gateway docs/secrets.md), then the gateway and the stand-in
 stacks/env/gateway/deploy-stub.sh dev apply
-stacks/env/onboarding/test-app.sh dev
 ```
 
 Read each plan before applying it. Resource providers are registered once per subscription with `az provider register`; each stack's README lists the ones it needs.
@@ -87,7 +104,7 @@ Read each plan before applying it. Resource providers are registered once per su
 
 1. Create `environments/<env>/env.tfvars` with `environment = "<env>"`, and add `<env>` to `environments` in its zone's `zone.tfvars`.
 2. Copy `environments/dev/*.tfvars` and set that environment's values (address range, sizes, tiers). The code defaults are production-grade; DEV's files set the cheap values.
-3. Add `environments/<env>/onboarding/` with the application manifests.
+3. Add `admin-ui/config/<env>/platform.yaml` and `access.yaml` (start from `admin-ui/config.example/`).
 4. Run the environment stacks in order with `./tf <env> <stack> ...`.
 
 A new zone (production) additionally needs `environments/<zone>/zone.tfvars`, `backend.hcl` and `shared.tfvars`, and the two zone stacks first. Production also needs private endpoints, which are not built yet: DEV uses service endpoints.

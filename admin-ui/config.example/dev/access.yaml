@@ -1,0 +1,69 @@
+# Desired access state for DEV, owned by the admin UI (not Terraform, not Helm).
+# Edit it in the local admin UI (or by hand), then Plan and Apply: the reconciler
+# makes Entra and APIM match it with the operator's own az login.
+#
+# Names: ^[A-Za-z0-9._-]{1,64}$. Group keys: ^[A-Z][A-Z0-9-]{1,30}$, created as
+# Entra security groups RES-AIPLAT-DEV-<KEY>.
+
+# Access groups (RES). Every group gets the platform API's default role; a group
+# that grants a model or an MCP server is also assigned to the mcp-gateway API.
+# Members are user principal names or object IDs.
+groups:
+  LLM:
+    description: Chat models of the AI platform.
+    members: []
+  MCP:
+    description: MCP servers of the AI platform.
+    members: []
+  SSO:
+    description: Sign-in to the AI platform's SSO frontends.
+    members: []
+
+# MCP servers published through APIM at /ai/mcp/<name>. backend is either
+# "mcp-gateway" (the governance gateway, <mcp_gateway_url>/mcp/<name>) or an
+# exact entry of approved_mcp_backends in platform.yaml. groups: the access
+# groups whose members may call it. Each server also gets the app role
+# MCP.Invoke.<name> on the platform API.
+mcp_servers:
+  echo:
+    backend: http://10.20.0.250
+    groups: [MCP]
+  platform-tools:
+    backend: mcp-gateway
+    groups: [MCP]
+
+# Models (Azure OpenAI deployments procured by Terraform, data.tfvars). groups:
+# the access groups whose members may call it. Each model also gets the app
+# role LLM.Invoke.<name> on the platform API.
+models:
+  gpt-5-mini:
+    groups: [LLM]
+
+# Applications that call the platform (was environments/dev/onboarding/*.yaml).
+# Background apps call as themselves and get one app role per model/server.
+# SSO frontends (sso_redirect_uris set) call on behalf of a signed-in user: they
+# get the matching delegated scopes with admin consent, never app roles, and
+# sign-in is limited to sso_groups.
+apps:
+  sample-app:
+    name: aiplat-sample-app-dev
+    owner: platform-owner@example.net
+    description: Test application that proves the onboarding path in DEV.
+    create_registration: true
+    llm_models: [gpt-5-mini]
+    mcp_servers: [echo, platform-tools]
+  ai-platform-poc:
+    name: ai-platform-poc-dev
+    owner: platform-owner@example.net
+    description: This app is to do the POC for AI Platform.
+    create_registration: true
+    llm_models: [gpt-5-mini]
+    mcp_servers: [echo]
+    # 8400: the sandbox notebook; 8500: the sandbox UI.
+    sso_redirect_uris:
+      - http://localhost:8400/
+      - http://localhost:8500/auth/callback
+    sso_groups: [SSO]
+
+# Former catch-all roles, kept disabled so their IDs are never reused.
+retired_roles: [LLM.Invoke.All, MCP.Invoke.All]

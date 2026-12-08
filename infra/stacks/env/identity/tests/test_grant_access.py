@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -146,3 +147,23 @@ def test_token_oid_reads_the_operator() -> None:
 
     payload = base64.urlsafe_b64encode(json.dumps({"oid": "op-9"}).encode()).decode().rstrip("=")
     assert ga.token_oid(f"h.{payload}.s") == "op-9"
+
+
+def test_groups_come_from_the_reconcilers_outputs_file(tmp_path: Path) -> None:
+    outputs = tmp_path / "dev" / "outputs.json"
+    outputs.parent.mkdir()
+    groups = {"LLM": {"display_name": "RES-AIPLAT-DEV-LLM", "object_id": "g1", "llm_models": ["gpt-5-mini"], "mcp_servers": [], "sso_apps": []}}
+    outputs.write_text(json.dumps({"groups": groups}))
+    assert ga.load_groups("dev", state_dir=tmp_path) == groups
+
+
+def test_missing_outputs_file_says_to_apply_the_admin_ui_first(tmp_path: Path) -> None:
+    with pytest.raises(ga.AccessError, match="admin UI"):
+        ga.load_groups("dev", state_dir=tmp_path)
+
+
+def test_no_groups_in_outputs_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "dev").mkdir()
+    (tmp_path / "dev" / "outputs.json").write_text(json.dumps({"groups": {}}))
+    with pytest.raises(ga.AccessError, match="No access groups"):
+        ga.load_groups("dev", state_dir=tmp_path)

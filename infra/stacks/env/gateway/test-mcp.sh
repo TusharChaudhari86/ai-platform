@@ -14,6 +14,7 @@
 #
 # You must be in an access group that grants the server, for example:
 #   ../identity/grant_access.py <env> <you> MCP
+# (or add yourself to the group's members in the local admin UI and apply)
 #
 # Usage: ./test-mcp.sh <env> [server]          (default server: echo)
 set -euo pipefail
@@ -22,6 +23,8 @@ ENV_NAME="${1:?Usage: $0 <env> [server]}"
 SERVER="${2:-echo}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TF="$HERE/../../../tf"
+RECONCILED="${AIPLAT_RECONCILED:-$HERE/../../../../admin-ui/state/$ENV_NAME/outputs.json}"
+[[ -f "$RECONCILED" ]] || { echo "No $RECONCILED; run Plan and Apply in the local admin UI for $ENV_NAME first" >&2; exit 1; }
 AZURE_CLI_CLIENT_ID="04b07795-8ddb-461a-bbee-02f9e1bf7b46"
 
 T="$("$TF" "$ENV_NAME" gateway output -json test)"
@@ -29,12 +32,12 @@ URL="$(jq -r .gateway_url <<<"$T")/ai/mcp/$SERVER/mcp"
 APIM="$(jq -r .apim_name <<<"$T")"
 RG="$(jq -r .resource_group <<<"$T")"
 AKS="$(jq -r .aks_name <<<"$T")"
-API_URI="$(jq -r .platform_api_uri <<<"$T")"
-GATEWAY_ID="$(jq -r .gateway_api_client_id <<<"$T")"
-FORWARDER_ID="$(jq -r .forwarder_client_id <<<"$T")"
-KILL="$(jq -r .kill_switch.global <<<"$T")"
-LIMIT="$(jq -r .mcp_calls_per_minute <<<"$T")"
-SERVER_GROUPS="$("$TF" "$ENV_NAME" gateway output -json stub | jq -c --arg s "$SERVER" '.server_group_ids[$s] // []')"
+API_URI="$(jq -r .platform_api.identifier_uri "$RECONCILED")"
+GATEWAY_ID="$(jq -r .gateway_api.client_id "$RECONCILED")"
+FORWARDER_ID="$(jq -r .platform_api.client_id "$RECONCILED")"
+KILL="$(jq -r .kill_switch.global "$RECONCILED")"
+LIMIT="$(jq -r .rate_limits.mcp_calls_per_minute "$RECONCILED")"
+SERVER_GROUPS="$(jq -c --arg s "$SERVER" '.mcp_servers[$s].group_ids // []' "$RECONCILED")"
 ME="$(az ad signed-in-user show --query id -o tsv)"
 TOKEN="$(az account get-access-token --scope "$API_URI/mcp.invoke" --query accessToken -o tsv)"
 BODY='{"jsonrpc":"2.0","id":1,"method":"tools/list"}'

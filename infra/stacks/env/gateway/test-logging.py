@@ -2,7 +2,7 @@
 """End-to-end test of the usage, authentication, authorization and evidence logs (logging plan, section 10).
 
 Drives real calls through APIM as the onboarded background app `sample-app`
-(its client secret comes from Key Vault, created by onboarding/test-app.sh),
+(its client secret is added by hand to Key Vault as `sample-app-client-secret`),
 then waits for the rows in the zone workspace and checks each one through the
 KQL functions dashboards use. Stdlib only; Azure CLI for everything else.
 
@@ -35,6 +35,8 @@ from typing import Any
 INFRA = Path(__file__).resolve().parents[3]
 TF = INFRA / "tf"
 GRANT = INFRA / "stacks/env/identity/grant_access.py"
+# Entra IDs, groups and apps: written by the admin UI reconciler after each apply.
+RECONCILED = INFRA.parent / "admin-ui" / "state"
 APP = "sample-app"
 MCP_ACCEPT = "application/json, text/event-stream"
 WAIT_MINUTES = 20
@@ -46,6 +48,13 @@ def sh(*args: str) -> str:
 
 def tf_output(env: str, stack: str, name: str) -> Any:
     return json.loads(sh(str(TF), env, stack, "output", "-json", name))
+
+
+def reconciled(env: str) -> dict[str, Any]:
+    path = RECONCILED / env / "outputs.json"
+    if not path.is_file():
+        sys.exit(f"No {path}; run Plan and Apply in the local admin UI for {env} first.")
+    return json.loads(path.read_text())
 
 
 @dataclass
@@ -86,10 +95,10 @@ class Http:
 
 
 def app_token(env: str, scope: str) -> str:
-    test = tf_output(env, "onboarding", "test")
-    client_id = tf_output(env, "onboarding", "apps")[APP]["client_id"]
+    client_id = reconciled(env)["apps"][APP]["client_id"]
     tenant = sh("az", "account", "show", "--query", "tenantId", "-o", "tsv")
-    secret = sh("az", "keyvault", "secret", "show", "--vault-name", test["key_vault_name"], "--name", f"{APP}-client-secret", "--query", "value", "-o", "tsv")
+    key_vault = tf_output(env, "gateway", "service")["key_vault_name"]
+    secret = sh("az", "keyvault", "secret", "show", "--vault-name", key_vault, "--name", f"{APP}-client-secret", "--query", "value", "-o", "tsv")
     form = urllib.parse.urlencode({"client_id": client_id, "client_secret": secret, "grant_type": "client_credentials", "scope": scope}).encode()
     with urllib.request.urlopen(f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token", form, timeout=30) as response:
         return json.load(response)["access_token"]
@@ -114,10 +123,9 @@ def positive(column: str):
 
 def drive(env: str, skip_slow: bool) -> tuple[list[Expect], float]:
     started = time.time()
-    test = tf_output(env, "onboarding", "test")
-    http = Http(test["gateway_url"])
+    http = Http(tf_output(env, "gateway", "gateway_url"))
     model = tf_output(env, "data", "openai")["deployments"][0]
-    token = app_token(env, f"{test['platform_api_uri']}/.default")
+    token = app_token(env, f"{reconciled(env)['platform_api']['identifier_uri']}/.default")
     other_audience = app_token(env, "https://management.azure.com/.default")
 
     print("1. LLM path")
@@ -167,7 +175,7 @@ def drive(env: str, skip_slow: bool) -> tuple[list[Expect], float]:
         record(http, Expect("llm token limit", 429, {"AuthzDecision": "deny", "AuthzRule": "token-limit"}), throttled)
 
         print("4. Kill switch (on for a few seconds, then off)")
-        killed = kill_switch_call(http, test["gateway_url"], token)
+        killed = kill_switch_call(http, http.base, token)
         record(http, Expect("global kill switch", 503, {"AuthzRule": "killswitch-global", "AuthOutcome": "not_evaluated"}), killed)
 
     print("5. Access change")
@@ -198,7 +206,7 @@ def kill_switch_call(http: Http, gateway_url: str, token: str) -> str | None:
 
 def access_change(env: str) -> None:
     """Add then remove you in a group you are not in; if you are in all of them, only a no-op add (never removes real access)."""
-    groups = tf_output(env, "identity", "res_groups")
+    groups = reconciled(env)["groups"]
     me = json.loads(sh("az", "ad", "signed-in-user", "show", "--query", "{id:id,upn:userPrincipalName}", "-o", "json"))
     for key, group in sorted(groups.items()):
         member = json.loads(sh("az", "ad", "group", "member", "check", "--group", group["object_id"], "--member-id", me["id"], "-o", "json"))["value"]

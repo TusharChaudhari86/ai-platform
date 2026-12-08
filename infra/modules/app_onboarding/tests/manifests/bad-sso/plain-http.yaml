@@ -1,5 +1,0 @@
-name: plain-http-frontend
-owner: team@contoso.com
-create_registration: true
-llm_models: [gpt-5-mini]
-sso_redirect_uris: [http://frontend.contoso.com/]

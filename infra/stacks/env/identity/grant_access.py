@@ -8,7 +8,8 @@ an access group (RES), as the access request process (SailPoint) does after an
 approval. Stand-in for that process in DEV.
 
 The groups and what each grants (models, MCP servers, SSO apps) come from the
-identity stack's `res_groups` output; Terraform never manages membership.
+local admin UI's reconciler (admin-ui/state/<env>/outputs.json). Terraform no
+longer manages any Entra object; the identity stack keeps only this script.
 
 Usage (from infra/):
     stacks/env/identity/grant_access.py dev jdoe@contoso.com LLM,MCP
@@ -45,6 +46,8 @@ from typing import Any
 GRAPH = "https://graph.microsoft.com/v1.0"
 TF = Path(__file__).resolve().parents[3] / "tf"
 SPOOL = Path(__file__).resolve().parent / ".access-events.spool"
+# The admin UI reconciler writes <env>/outputs.json here after each apply.
+STATE_DIR = Path(__file__).resolve().parents[4] / "admin-ui" / "state"
 EVENT_TYPE = "com.aiplat.access.change.v1"
 USER_PATTERN = re.compile(r"^[A-Za-z0-9._%+#-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 ALREADY_MEMBER = "added object references already exist"
@@ -231,14 +234,14 @@ def token_oid(token: str) -> str:
 # --- Wiring -----------------------------------------------------------------------
 
 
-def load_groups(env: str) -> dict[str, Any]:
-    """Access groups from the identity stack's output (names never hard-coded here)."""
-    result = subprocess.run([str(TF), env, "identity", "output", "-json", "res_groups"], check=False, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise AccessError(f"Could not read the identity stack's res_groups output for {env}: {result.stderr.strip()[-300:]}")
-    groups = json.loads(result.stdout)
+def load_groups(env: str, state_dir: Path = STATE_DIR) -> dict[str, Any]:
+    """Access groups from the admin UI reconciler's outputs file (names never hard-coded here)."""
+    path = state_dir / env / "outputs.json"
+    if not path.is_file():
+        raise AccessError(f"No {path}; run Plan and Apply in the local admin UI (ai-platform/admin-ui) for {env} first.")
+    groups: dict[str, Any] = json.loads(path.read_text()).get("groups") or {}
     if not groups:
-        raise AccessError(f"No access groups in {env}; set res_groups in environments/{env}/access.tfvars and apply identity.")
+        raise AccessError(f"No access groups in {env}; add them in the admin UI (admin-ui/config/{env}/access.yaml) and apply.")
     return groups
 
 

@@ -1,0 +1,4 @@
+# Real desired state: local only (owner emails, object IDs). See config.example/.
+config/
+# Reconciler output, applied snapshots, pending requests, event spool.
+state/

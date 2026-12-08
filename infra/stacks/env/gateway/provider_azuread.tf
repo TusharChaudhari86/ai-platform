@@ -1,1 +1,0 @@
-../../_common/provider_azuread.tf
