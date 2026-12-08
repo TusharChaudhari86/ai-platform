@@ -3,12 +3,13 @@ kubernetes_version = "1.36"
 # Free control plane (no SLA).
 aks_sku_tier = "Free"
 
-# One pool, one node: cheapest size AKS accepts for a system pool (2 vCPU,
-# 4 GB; burstable, about USD 27 a month in eastus). Needs quota for the
-# Standard Basv2 family (0 by default; request 2+ vCPUs). Smallest OS disk.
-# Can grow to 2 nodes.
+# One pool, one node: the smallest size AKS accepts for a system pool (2 vCPU,
+# 4 GB, encryption at host) that this subscription has quota for in eastus
+# (about USD 59 a month). Burstable Standard_B2als_v2 (about USD 27) needs a
+# quota request for the Standard Basv2 family first. Smallest OS disk. Can
+# grow to 2 nodes.
 system_node_pool = {
-  vm_size         = "Standard_B2als_v2"
+  vm_size         = "Standard_D2als_v6"
   min_count       = 1
   max_count       = 2
   os_disk_size_gb = 30
