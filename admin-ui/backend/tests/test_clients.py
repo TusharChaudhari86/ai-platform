@@ -138,3 +138,11 @@ def test_listing_under_an_api_that_does_not_exist_yet_is_empty() -> None:
     body = {"error": {"code": "ResourceNotFound", "message": "Api not found."}}
     apim = ArmApim(APIM_ID, rest("https://management.azure.com", lambda _r: httpx.Response(404, json=body), []))
     assert apim.list("apis/llm/operations") == []
+
+
+def test_api_policies_may_come_back_as_raw_xml() -> None:
+    raw = httpx.Response(
+        200, text="<policies/>", headers={"Content-Type": "application/vnd.ms-azure-apim.policy.raw+xml"}
+    )
+    apim = ArmApim(APIM_ID, rest("https://management.azure.com", lambda _r: raw, []))
+    assert apim.get_policy("apis/llm/policies/policy") == "<policies/>"

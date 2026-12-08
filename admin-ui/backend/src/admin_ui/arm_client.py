@@ -49,8 +49,15 @@ class ArmApim:
             raise RestError("DELETE", str(response.url), response.status_code, response.text)
 
     def get_policy(self, path: str) -> str | None:
-        found = self.rest.get_or_none(self._url(path), params=RAW)
-        return None if found is None else str((found.get("properties") or {}).get("value", ""))
+        """API policies come back as the raw XML itself, fragments as JSON with properties.value."""
+        response = self.rest.request("GET", self._url(path), params=RAW)
+        if response.status_code == 404:
+            return None
+        if response.status_code >= 400:
+            raise RestError("GET", str(response.url), response.status_code, response.text)
+        if "json" in response.headers.get("content-type", ""):
+            return str((response.json().get("properties") or {}).get("value", ""))
+        return response.text
 
     def put_policy(self, path: str, xml: str) -> None:
         properties: Obj = {"format": "rawxml", "value": xml}
