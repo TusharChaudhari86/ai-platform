@@ -10,7 +10,7 @@ override_resource {
 }
 
 override_resource {
-  target          = module.container_registry.azurerm_container_registry.this
+  target          = module.container_registry[0].azurerm_container_registry.this
   override_during = plan
   values = {
     id = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-shared-nonprod-eus/providers/Microsoft.ContainerRegistry/registries/craiplatnonprodeus"
@@ -45,7 +45,7 @@ run "zone_resources_live_in_the_shared_group" {
   assert {
     condition = (
       module.log_analytics.name == "log-aiplat-nonprod-eus" &&
-      module.container_registry.name == "craiplatnonprodeus" &&
+      module.container_registry[0].name == "craiplatnonprodeus" &&
       module.cost_alerting.action_group_id == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-shared-nonprod-eus/providers/Microsoft.Insights/actionGroups/ag-aiplat-nonprod-eus" &&
       module.naming.zone.resource_group == "rg-aiplat-shared-nonprod-eus"
     )
@@ -92,7 +92,7 @@ run "prod_zone_gets_its_own_names" {
   }
 
   assert {
-    condition     = module.log_analytics.name == "log-aiplat-prod-eus" && module.container_registry.name == "craiplatprodeus"
+    condition     = module.log_analytics.name == "log-aiplat-prod-eus" && module.container_registry[0].name == "craiplatprodeus"
     error_message = "Production has its own workspace and registry."
   }
 }
@@ -107,5 +107,18 @@ run "log_tables_functions_workbook_and_activity_log" {
       contains(keys(module.monitoring.diagnostics), "activity_log")
     )
     error_message = "Log tables, functions and the Activity Log setting are part of the zone."
+  }
+}
+
+run "no_registry_when_disabled" {
+  command = plan
+
+  variables {
+    container_registry_enabled = false
+  }
+
+  assert {
+    condition     = length(module.container_registry) == 0 && output.container_registry == null && toset(keys(output.diagnostics)) == toset(["state_blobs", "activity_log"])
+    error_message = "With container_registry_enabled = false there is no registry, no registry output and no registry diagnostics."
   }
 }

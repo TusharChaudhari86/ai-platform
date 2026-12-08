@@ -29,6 +29,7 @@ module "log_analytics" {
 
 module "container_registry" {
   source = "../../../modules/container_registry"
+  count  = var.container_registry_enabled ? 1 : 0
 
   name                 = local.names.container_registry
   resource_group_name  = local.names.resource_group
@@ -61,11 +62,12 @@ module "monitoring" {
   log_analytics_workspace_id = module.log_analytics.id
   diagnostic_setting_name    = local.names.diagnostic_setting
 
-  diagnostics = {
+  diagnostics = merge(var.container_registry_enabled ? {
     registry = {
-      target_resource_id = module.container_registry.id
+      target_resource_id = module.container_registry[0].id
       log_categories     = var.diagnostic_log_categories.registry
     }
+    } : {}, {
     state_blobs = {
       target_resource_id = "${local.ids.state_storage}/blobServices/default"
       log_categories     = var.diagnostic_log_categories.state_blobs
@@ -76,7 +78,7 @@ module "monitoring" {
       target_resource_id = "/subscriptions/${var.subscription_id}"
       log_categories     = var.activity_log_categories
     }
-  }
+  })
 }
 
 # Usage, authentication, authorization and evidence logs (logging plan): the

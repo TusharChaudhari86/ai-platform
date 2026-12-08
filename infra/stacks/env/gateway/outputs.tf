@@ -49,7 +49,6 @@ output "stub" {
   value = {
     resource_group     = local.names.resource_group
     aks_name           = local.names.aks
-    registry_name      = module.naming.zone.container_registry
     apim_subnet_prefix = data.azurerm_subnet.apim.address_prefixes[0]
   }
 }
@@ -67,9 +66,10 @@ output "test" {
 output "service" {
   description = "Azure side of what the mcp-gateway repository's deploy script needs (plan D26). Names and IDs only, no secrets. Entra IDs come from the reconciler's outputs file."
   value = {
-    resource_group     = local.names.resource_group
-    aks_name           = local.names.aks
-    registry_name      = module.naming.zone.container_registry
+    resource_group = local.names.resource_group
+    aks_name       = local.names.aks
+    # null: no zone registry; deploy.sh pushes to and AKS pulls from an external one.
+    registry_name      = var.container_registry_enabled ? module.naming.zone.container_registry : null
     apim_subnet_prefix = data.azurerm_subnet.apim.address_prefixes[0]
     gateway_url        = var.mcp_gateway_url
     tenant_id          = var.tenant_id

@@ -4,8 +4,8 @@ output "log_analytics" {
 }
 
 output "container_registry" {
-  description = "Registry name and login server."
-  value       = { name = module.container_registry.name, login_server = module.container_registry.login_server }
+  description = "Registry name and login server; null when container_registry_enabled is false."
+  value       = var.container_registry_enabled ? { name = module.container_registry[0].name, login_server = module.container_registry[0].login_server } : null
 }
 
 output "diagnostics" {

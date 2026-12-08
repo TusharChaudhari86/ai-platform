@@ -78,3 +78,10 @@ variable "operator_ips" {
     error_message = "operator_ips must be IPv4 addresses or ranges up to /30; storage firewall rules do not accept /31 or /32."
   }
 }
+
+# tflint-ignore: terraform_unused_declarations
+variable "container_registry_enabled" {
+  description = "Create the zone's container registry and let AKS nodes pull from it. false: no registry; images come from an external registry with an image pull secret (DEV: GitHub Container Registry)."
+  type        = bool
+  default     = true
+}

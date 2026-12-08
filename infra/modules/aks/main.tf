@@ -29,6 +29,8 @@ resource "azurerm_role_assignment" "control_plane_kubelet_operator" {
 }
 
 resource "azurerm_role_assignment" "kubelet_acr_pull" {
+  count = var.registry_id == null ? 0 : 1
+
   scope                = var.registry_id
   role_definition_name = "AcrPull"
   principal_id         = azurerm_user_assigned_identity.kubelet.principal_id

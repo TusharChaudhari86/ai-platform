@@ -141,8 +141,8 @@ run "identities_get_only_what_aks_needs" {
       azurerm_role_assignment.control_plane_network.role_definition_name == "Network Contributor" &&
       endswith(azurerm_role_assignment.control_plane_network.scope, "/virtualNetworks/vnet-test") &&
       azurerm_role_assignment.control_plane_kubelet_operator.role_definition_name == "Managed Identity Operator" &&
-      azurerm_role_assignment.kubelet_acr_pull.role_definition_name == "AcrPull" &&
-      endswith(azurerm_role_assignment.kubelet_acr_pull.scope, "/registries/crtest") &&
+      azurerm_role_assignment.kubelet_acr_pull[0].role_definition_name == "AcrPull" &&
+      endswith(azurerm_role_assignment.kubelet_acr_pull[0].scope, "/registries/crtest") &&
       azurerm_role_assignment.cluster_admin["00000000-0000-0000-0000-0000000000a1"].role_definition_name == "Azure Kubernetes Service RBAC Cluster Admin"
     )
     error_message = "Control plane manages the network and kubelet identity; kubelet pulls images; listed principals administer the cluster."
@@ -167,4 +167,17 @@ run "rejects_a_patch_version" {
   }
 
   expect_failures = [var.kubernetes_version]
+}
+
+run "no_registry_role_without_a_registry" {
+  command = plan
+
+  variables {
+    registry_id = null
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.kubelet_acr_pull) == 0
+    error_message = "Without a registry the kubelet identity gets no AcrPull role."
+  }
 }

@@ -5,7 +5,7 @@ What the zone's environments really share: the log workspace, the container regi
 | Resource | Name in nonprod | Notes |
 |---|---|---|
 | Log Analytics workspace | `log-aiplat-nonprod-eus` | 30-day retention, 100 MB daily cap, no workspace keys |
-| Container registry | `craiplatnonprodeus` | Standard in nonprod (about USD 20 a month): public, Entra sign-in only. Operators get AcrPush |
+| Container registry | `craiplatnonprodeus` | Only when `container_registry_enabled` (default true; nonprod sets false to save about USD 20 a month: images live in GitHub Container Registry). Public, Entra sign-in only; operators get AcrPush |
 | Action group | `ag-aiplat-nonprod-eus` | Mails `alert_email`; every stack's alerts notify it |
 | Budget | `budget-aiplat-nonprod` | USD 150 a month on the subscription; warnings at 80% and 100% actual, 100% forecast |
 | Diagnostic settings | `diag-aiplat-nonprod-eus` | Registry sign-ins, state account writes and deletes, and the subscription Activity Log (free to ingest), to the workspace |

@@ -61,8 +61,9 @@ variable "user_subnet_id" {
 }
 
 variable "registry_id" {
-  description = "Container registry nodes may pull from."
+  description = "Container registry nodes may pull from (AcrPull for the kubelet identity). null: no registry role; images come from elsewhere with a pull secret."
   type        = string
+  default     = null
 }
 
 variable "log_analytics_workspace_id" {

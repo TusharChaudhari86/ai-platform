@@ -77,7 +77,6 @@ run "stub_and_service_outputs_carry_azure_names_only" {
   assert {
     condition = (
       output.stub.aks_name == "aks-aiplat-dev-eus" &&
-      output.stub.registry_name == "craiplatnonprodeus" &&
       output.stub.apim_subnet_prefix == "10.20.3.0/24" &&
       output.service.gateway_url == "http://10.20.0.251" &&
       output.service.key_vault_name == "kv-aiplat-dev-eus" &&
