@@ -1,0 +1,13 @@
+// Authorization decisions at both enforcement points, one row per decision.
+let apim = ${edge}
+    | summarize arg_max(TimeGenerated, *) by EventId
+    | where isnotempty(AuthzDecision)
+    | project TimeGenerated, EventId, CorrelationId, Environment, EnforcementPoint = "apim", Api, Decision = AuthzDecision,
+        Rule = AuthzRule, ResourceType, Resource, Tool = "", AppId, AppName, UserOid, UserUpn, Status;
+let gateway = ${gateway}
+    | summarize arg_max(TimeGenerated, *) by EventId
+    | project TimeGenerated, EventId, CorrelationId, Environment, EnforcementPoint = "gateway", Api,
+        Decision = iff(Outcome == "deny", "deny", "allow"), Rule = iff(Outcome == "deny", DenyStep, "all-steps"),
+        ResourceType = iff(Api == "llm", "model", "mcp_server"), Resource = Target, Tool, AppId, AppName, UserOid,
+        Status = iff(Outcome == "deny", DenyStatus, UpstreamStatus);
+union apim, gateway

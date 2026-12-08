@@ -12,3 +12,13 @@ output "diagnostics" {
   description = "Resources of this stack that send logs, and which categories."
   value       = module.monitoring.diagnostics
 }
+
+output "log_functions" {
+  description = "KQL functions dashboards query (logging plan L10)."
+  value       = module.log_tables.functions
+}
+
+output "log_workbook_id" {
+  description = "AI platform usage workbook."
+  value       = module.log_tables.workbook_id
+}

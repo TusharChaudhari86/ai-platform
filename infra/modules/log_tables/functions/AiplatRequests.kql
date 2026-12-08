@@ -1,0 +1,8 @@
+// One row per APIM request, deduplicated, with the mcp-gateway call it led to (if any).
+let gateway = ${gateway}
+    | summarize arg_max(TimeGenerated, *) by EventId
+    | project CorrelationId, GatewayOutcome = Outcome, GatewayDenyStep = DenyStep, Tool, ToolClass, GatewaySteps = Steps;
+${edge}
+| summarize arg_max(TimeGenerated, *) by EventId
+| join kind=leftouter gateway on CorrelationId
+| project-away CorrelationId1

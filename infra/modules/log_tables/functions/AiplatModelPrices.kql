@@ -1,0 +1,4 @@
+// USD per million tokens, from model_prices in the zone values (logging plan L11).
+// Empty when no prices are set: cost columns stay blank.
+datatable(Model: string, InputUsdPerM: real, CachedUsdPerM: real, OutputUsdPerM: real)[
+${prices}]

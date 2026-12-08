@@ -1,0 +1,5 @@
+// log-ingest throughput, lag and errors in 5-minute buckets per hub.
+${pipeline}
+| summarize Read = sum(EventsRead), EvidenceWritten = sum(EvidenceWritten), Ingested = sum(EventsIngested),
+    Quarantined = sum(EventsQuarantined), OutboxReplayed = sum(OutboxReplayed), MaxLagSeconds = max(LagSeconds),
+    LastError = take_anyif(LastError, isnotempty(LastError)) by bin(TimeGenerated, 5m), Environment, Hub

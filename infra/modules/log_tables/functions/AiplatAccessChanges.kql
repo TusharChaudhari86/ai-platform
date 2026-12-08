@@ -1,0 +1,11 @@
+// Who changed access: access group membership (grant_access.py) and, from the
+// Azure Activity Log, kill switch values, API policies and role assignments.
+let groups = ${access_change}
+    | summarize arg_max(TimeGenerated, *) by EventId
+    | project TimeGenerated, Environment, Source = "grant_access", Action, Target = GroupName,
+        Member = iff(isnotempty(MemberUpn), MemberUpn, MemberOid), Operator = OperatorOid, Reason, Result;
+union isfuzzy=true groups, (AzureActivity
+    | where CategoryValue == "Administrative" and ActivityStatusValue in ("Success", "Succeeded")
+    | where OperationNameValue has_any ("APIMANAGEMENT/SERVICE/NAMEDVALUES/", "APIMANAGEMENT/SERVICE/APIS/POLICIES/", "AUTHORIZATION/ROLEASSIGNMENTS/")
+    | project TimeGenerated, Environment = "", Source = "azure-activity", Action = OperationNameValue, Target = _ResourceId,
+        Member = "", Operator = Caller, Reason = "", Result = ActivityStatusValue)

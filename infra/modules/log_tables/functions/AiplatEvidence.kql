@@ -1,0 +1,12 @@
+// Every mcp-gateway call with its evidence blobs. Complete: the request and a
+// response or refusal were written (logging plan L13).
+let evidence = ${evidence}
+    | summarize arg_max(TimeGenerated, *) by EventId
+    | summarize Phases = make_set(Phase), Blobs = make_list(BlobName), EvidenceBytes = sum(Bytes),
+        ViaOutbox = max(toint(ViaOutbox)) by CorrelationId;
+${gateway}
+| summarize arg_max(TimeGenerated, *) by EventId
+| project TimeGenerated, CorrelationId, Environment, Api, Target, Tool, AppId, AppName, UserOid, Outcome, DenyStep
+| join kind=leftouter evidence on CorrelationId
+| project-away CorrelationId1
+| extend Complete = set_has_element(Phases, "request") and (set_has_element(Phases, "response") or set_has_element(Phases, "refused"))

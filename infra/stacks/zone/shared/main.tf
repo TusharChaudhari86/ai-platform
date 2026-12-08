@@ -70,5 +70,34 @@ module "monitoring" {
       target_resource_id = "${local.ids.state_storage}/blobServices/default"
       log_categories     = var.diagnostic_log_categories.state_blobs
     }
+    # Subscription Activity Log (free to ingest): kill switch values, API
+    # policies and role assignments for the access-change log (logging plan L7).
+    activity_log = {
+      target_resource_id = "/subscriptions/${var.subscription_id}"
+      log_categories     = var.activity_log_categories
+    }
   }
+}
+
+# Usage, authentication, authorization and evidence logs (logging plan): the
+# tables log-ingest writes to, the functions dashboards query, the workbook.
+module "log_schema" {
+  source = "../../../modules/log_schema"
+
+  table_names = local.names.log_tables
+}
+
+module "log_tables" {
+  source = "../../../modules/log_tables"
+
+  workspace_id = module.log_analytics.id
+  tables       = module.log_schema.tables
+  model_prices = var.model_prices
+  tags         = local.tags
+
+  workbook = var.log_workbook_enabled ? {
+    resource_group_name = local.names.resource_group
+    location            = var.location
+    display_name        = "AI platform usage (${var.zone})"
+  } : null
 }

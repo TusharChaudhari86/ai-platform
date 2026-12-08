@@ -56,3 +56,25 @@ variable "diagnostic_log_categories" {
     state_blobs = ["StorageWrite", "StorageDelete"]
   }
 }
+
+variable "activity_log_categories" {
+  description = "Subscription Activity Log categories sent to the workspace (free to ingest). Empty: none."
+  type        = list(string)
+  default     = ["Administrative", "Security", "Policy"]
+}
+
+variable "model_prices" {
+  description = "Estimated USD per million tokens by model, for cost columns (logging plan L11). Real prices only; empty leaves cost blank."
+  type = map(object({
+    input_per_million        = number
+    cached_input_per_million = number
+    output_per_million       = number
+  }))
+  default = {}
+}
+
+variable "log_workbook_enabled" {
+  description = "Create the AI platform usage workbook in the zone's resource group (free)."
+  type        = bool
+  default     = true
+}

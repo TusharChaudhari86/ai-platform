@@ -1,0 +1,10 @@
+// MCP requests at APIM with what mcp-gateway did with them: method, tool, class, verdicts.
+let gateway = ${gateway}
+    | summarize arg_max(TimeGenerated, *) by EventId
+    | project CorrelationId, McpMethod, Tool, ToolClass, GatewayOutcome = Outcome, DenyStep, DenyStatus, PolicyFindings,
+        Redactions, UpstreamStatus, GatewayDurationMs = DurationMs, CaptureTo;
+${edge}
+| summarize arg_max(TimeGenerated, *) by EventId
+| where Api == "mcp"
+| join kind=leftouter gateway on CorrelationId
+| project-away CorrelationId1

@@ -48,7 +48,7 @@ run "env_names_follow_caf" {
       output.env.apim == "apim-aiplat-dev-eus" &&
       output.env.apim_public_ip == "pip-aiplat-apim-dev-eus" &&
       output.env.aks == "aks-aiplat-dev-eus" &&
-      output.env.identities == { aks = "id-aiplat-aks-dev-eus", aks_kubelet = "id-aiplat-akskubelet-dev-eus", mcp_gateway = "id-aiplat-mcpgateway-dev-eus", apim = "id-aiplat-apim-dev-eus" }
+      output.env.identities == { aks = "id-aiplat-aks-dev-eus", aks_kubelet = "id-aiplat-akskubelet-dev-eus", mcp_gateway = "id-aiplat-mcpgateway-dev-eus", log_ingest = "id-aiplat-logingest-dev-eus", apim = "id-aiplat-apim-dev-eus" }
     )
     error_message = "Data, APIM or AKS names do not match the naming table."
   }
@@ -186,4 +186,25 @@ run "rejects_storage_names_over_24_characters" {
   }
 
   expect_failures = [output.zone, output.env]
+}
+
+run "log_pipeline_names" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  assert {
+    condition = (
+      output.env.log_consumer_group == "log-ingest" &&
+      output.env.log_checkpoints_container == "log-checkpoints" &&
+      output.env.log_quarantine_container == "log-quarantine" &&
+      output.env.log_dcr == "dcr-aiplat-logs-dev-eus" &&
+      output.zone.log_tables.edge == "AiplatEdge_CL" &&
+      output.ids.env.log_dcr == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Insights/dataCollectionRules/dcr-aiplat-logs-dev-eus" &&
+      output.ids.env.log_containers.checkpoints == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.Storage/storageAccounts/staiplatevdeveus/blobServices/default/containers/log-checkpoints"
+    )
+    error_message = "Log pipeline names follow the CAF pattern and build their IDs."
+  }
 }

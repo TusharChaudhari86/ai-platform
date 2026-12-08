@@ -8,11 +8,14 @@ What the zone's environments really share: the log workspace, the container regi
 | Container registry | `craiplatnonprodeus` | Standard in nonprod (about USD 20 a month): public, Entra sign-in only. Operators get AcrPush |
 | Action group | `ag-aiplat-nonprod-eus` | Mails `alert_email`; every stack's alerts notify it |
 | Budget | `budget-aiplat-nonprod` | USD 150 a month on the subscription; warnings at 80% and 100% actual, 100% forecast |
-| Diagnostic settings | `diag-aiplat-nonprod-eus` | Registry sign-ins and state account writes and deletes, to the workspace |
+| Diagnostic settings | `diag-aiplat-nonprod-eus` | Registry sign-ins, state account writes and deletes, and the subscription Activity Log (free to ingest), to the workspace |
+| Log tables | `AiplatEdge_CL`, `AiplatGateway_CL`, `AiplatEvidence_CL`, `AiplatAccessChange_CL`, `AiplatPipeline_CL` | Written by log-ingest through each environment's data collection rule (logging plan) |
+| KQL functions | `AiplatRequests()`, `AiplatTokenUsage()`, `AiplatAuthentication()`, `AiplatAuthorization()` and more | What dashboards query; see `modules/log_tables` |
+| Workbook | "AI platform usage (nonprod)" | Free; tabs for usage, tokens, authentication, authorization, MCP, evidence, access changes, pipeline health |
 
 Needs: `bootstrap`. Providers registered: `Microsoft.OperationalInsights`, `Microsoft.Insights`, `Microsoft.ContainerRegistry`.
 
-Values: `environments/<zone>/shared.tfvars`. Production: Premium registry (private, `operator_ips` only), longer retention, no cap.
+Values: `environments/<zone>/shared.tfvars`. `model_prices` (real USD per million tokens) fills the cost columns; empty in nonprod. Production: Premium registry (private, `operator_ips` only), longer retention, no cap.
 
 ## Deploy
 

@@ -24,6 +24,16 @@ locals {
     budget             = "budget-${local.w}-${local.z}"
     diagnostic_setting = "diag-${local.w}-${local.z}-${local.r}"
     alert_format       = "alert-${local.w}-%s-${local.z}-${local.r}"
+
+    # Usage, authentication and authorization logs (logging plan): custom
+    # tables in the zone workspace, one per event kind; Environment is a column.
+    log_tables = {
+      edge          = "AiplatEdge_CL"
+      gateway       = "AiplatGateway_CL"
+      evidence      = "AiplatEvidence_CL"
+      access_change = "AiplatAccessChange_CL"
+      pipeline      = "AiplatPipeline_CL"
+    }
   }
 
   zone_rg = "${local.sub}/resourceGroups/${local.zone_names.resource_group}"
@@ -62,14 +72,22 @@ locals {
     evidence_storage   = "st${local.w}ev${coalesce(local.e, "none")}${local.r}${local.u}"
     evidence_container = "evidence"
     outbox_container   = "outbox"
-    openai             = "oai-${local.w}-${local.env_suffix}${local.uh}"
-    apim               = "apim-${local.w}-${local.env_suffix}${local.uh}"
-    apim_public_ip     = "pip-${local.w}-apim-${local.env_suffix}"
-    aks                = "aks-${local.w}-${local.env_suffix}"
+
+    # Log pipeline (logging plan L3, L13): the consumer's group on the audit
+    # hubs, its checkpoints and rejects, and the rule it ingests through.
+    log_consumer_group        = "log-ingest"
+    log_checkpoints_container = "log-checkpoints"
+    log_quarantine_container  = "log-quarantine"
+    log_dcr                   = "dcr-${local.w}-logs-${local.env_suffix}"
+    openai                    = "oai-${local.w}-${local.env_suffix}${local.uh}"
+    apim                      = "apim-${local.w}-${local.env_suffix}${local.uh}"
+    apim_public_ip            = "pip-${local.w}-apim-${local.env_suffix}"
+    aks                       = "aks-${local.w}-${local.env_suffix}"
     identities = {
       aks         = "id-${local.w}-aks-${local.env_suffix}"
       aks_kubelet = "id-${local.w}-akskubelet-${local.env_suffix}"
       mcp_gateway = "id-${local.w}-mcpgateway-${local.env_suffix}"
+      log_ingest  = "id-${local.w}-logingest-${local.env_suffix}"
       apim        = "id-${local.w}-apim-${local.env_suffix}"
     }
     alert_format = "alert-${local.w}-%s-${local.env_suffix}"
@@ -106,9 +124,14 @@ locals {
     evidence_storage     = local.env_storage
     evidence_container   = "${local.env_storage}/blobServices/default/containers/${local.env_names.evidence_container}"
     outbox_container     = "${local.env_storage}/blobServices/default/containers/${local.env_names.outbox_container}"
-    openai               = "${local.env_rg}/providers/Microsoft.CognitiveServices/accounts/${local.env_names.openai}"
-    apim                 = "${local.env_rg}/providers/Microsoft.ApiManagement/service/${local.env_names.apim}"
-    aks                  = "${local.env_rg}/providers/Microsoft.ContainerService/managedClusters/${local.env_names.aks}"
-    identities           = { for key, name in local.env_names.identities : key => "${local.env_rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${name}" }
+    log_containers = {
+      checkpoints = "${local.env_storage}/blobServices/default/containers/${local.env_names.log_checkpoints_container}"
+      quarantine  = "${local.env_storage}/blobServices/default/containers/${local.env_names.log_quarantine_container}"
+    }
+    log_dcr    = "${local.env_rg}/providers/Microsoft.Insights/dataCollectionRules/${local.env_names.log_dcr}"
+    openai     = "${local.env_rg}/providers/Microsoft.CognitiveServices/accounts/${local.env_names.openai}"
+    apim       = "${local.env_rg}/providers/Microsoft.ApiManagement/service/${local.env_names.apim}"
+    aks        = "${local.env_rg}/providers/Microsoft.ContainerService/managedClusters/${local.env_names.aks}"
+    identities = { for key, name in local.env_names.identities : key => "${local.env_rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${name}" }
   }
 }

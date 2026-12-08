@@ -1,0 +1,7 @@
+// APIM requests in GatewayLogs that have no edge event: lost by the
+// fire-and-forget logger or still in flight (allow about 10 minutes).
+union isfuzzy=true (AzureDiagnostics
+    | where ResourceProvider == "MICROSOFT.APIMANAGEMENT" and Category == "GatewayLogs"
+    | where apiId_s == "llm" or apiId_s startswith "mcp-"
+    | project TimeGenerated, CorrelationId, ApiId = apiId_s, Status = toint(responseCode_d), Url = url_s)
+| join kind=leftanti (${edge} | distinct CorrelationId) on CorrelationId

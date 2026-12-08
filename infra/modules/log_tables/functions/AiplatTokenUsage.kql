@@ -1,0 +1,10 @@
+// LLM requests with token counts, as APIM saw them (the source of truth, plan L4),
+// and their estimated cost when prices are set.
+${edge}
+| summarize arg_max(TimeGenerated, *) by EventId
+| where Api == "llm"
+| lookup kind=leftouter AiplatModelPrices() on Model
+| extend UncachedPromptTokens = PromptTokens - coalesce(CachedTokens, 0)
+| extend CostUsd = iff(isnull(InputUsdPerM), real(null),
+    (UncachedPromptTokens * InputUsdPerM + coalesce(CachedTokens, 0) * CachedUsdPerM + coalesce(CompletionTokens, 0) * OutputUsdPerM) / 1e6)
+| project-away InputUsdPerM, CachedUsdPerM, OutputUsdPerM

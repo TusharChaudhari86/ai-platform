@@ -58,7 +58,7 @@ run "registry_and_state_account_send_audit_logs_by_default" {
 
   assert {
     condition = (
-      toset(keys(output.diagnostics)) == toset(["registry", "state_blobs"]) &&
+      toset(keys(output.diagnostics)) == toset(["registry", "state_blobs", "activity_log"]) &&
       toset(output.diagnostics["state_blobs"]) == toset(["StorageWrite", "StorageDelete"])
     )
     error_message = "By default the registry and the state account's blobs send audit logs."
@@ -74,6 +74,7 @@ run "standard_registry_takes_no_ip_rules" {
       registry    = ["ContainerRegistryLoginEvents"]
       state_blobs = []
     }
+    activity_log_categories = []
   }
 
   assert {
@@ -93,5 +94,18 @@ run "prod_zone_gets_its_own_names" {
   assert {
     condition     = module.log_analytics.name == "log-aiplat-prod-eus" && module.container_registry.name == "craiplatprodeus"
     error_message = "Production has its own workspace and registry."
+  }
+}
+
+run "log_tables_functions_workbook_and_activity_log" {
+  command = plan
+
+  assert {
+    condition = (
+      length(module.log_tables.functions) == 10 &&
+      module.log_schema.tables.edge.name == "AiplatEdge_CL" &&
+      contains(keys(module.monitoring.diagnostics), "activity_log")
+    )
+    error_message = "Log tables, functions and the Activity Log setting are part of the zone."
   }
 }

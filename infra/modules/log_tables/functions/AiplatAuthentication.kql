@@ -1,0 +1,13 @@
+// Authentication at both enforcement points: APIM (front token, token exchange)
+// and mcp-gateway (server token).
+let apim = ${edge}
+    | summarize arg_max(TimeGenerated, *) by EventId
+    | project TimeGenerated, EventId, CorrelationId, Environment, EnforcementPoint = "apim", Api, Operation, Server, Status,
+        ClientIp, AuthOutcome, AuthFailureReason, TokenKind, EntraTenantId, AppId, AppName, UserOid, UserUpn,
+        ExchangeMode, ExchangeOutcome, EntraErrorCode;
+let gateway = ${gateway}
+    | summarize arg_max(TimeGenerated, *) by EventId
+    | where DenyStep == "access" and DenyStatus == 401
+    | project TimeGenerated, EventId, CorrelationId, Environment, EnforcementPoint = "gateway", Api, Status = DenyStatus,
+        AuthOutcome = "failure", AuthFailureReason = "server-token-rejected", AppId, AppName, UserOid;
+union apim, gateway
