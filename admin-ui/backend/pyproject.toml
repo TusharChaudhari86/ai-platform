@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 reconcile = "admin_ui.cli:main"
+admin-ui = "admin_ui.serve:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.11", "types-pyyaml>=6.0", "defusedxml>=0.7", "types-defusedxml>=0.7"]

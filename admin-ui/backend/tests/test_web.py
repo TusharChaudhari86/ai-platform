@@ -1,0 +1,113 @@
+"""The local web API: host and session guards, editing, plan and apply."""
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from admin_ui.web import COOKIE, create_app
+from tests.factories import access_dict
+from tests.test_service import Env
+
+SESSION = "s" * 43
+
+
+@pytest.fixture
+def env(tmp_path: Path) -> Env:
+    return Env(tmp_path)
+
+
+def client(env: Env, host: str = "127.0.0.1", session: str | None = SESSION) -> TestClient:
+    static = env.service.workspace.root / "out"
+    static.mkdir(exist_ok=True)
+    (static / "index.html").write_text("<html>admin</html>")
+    c = TestClient(create_app(env.service, static_dir=static, session=SESSION), base_url=f"http://{host}:8600")
+    if session:
+        c.cookies.set(COOKIE, session)
+    return c
+
+
+def test_the_page_sets_a_strict_http_only_session_cookie(env: Env) -> None:
+    response = client(env, session=None).get("/")
+    assert response.status_code == 200 and "admin" in response.text
+    cookie = response.headers["set-cookie"]
+    assert f"{COOKIE}={SESSION}" in cookie and "HttpOnly" in cookie and "SameSite=strict" in cookie
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_api_calls_need_the_session(env: Env) -> None:
+    assert client(env, session=None).get("/api/config").status_code == 401
+    assert client(env, session="wrong").get("/api/config").status_code == 401
+
+
+def test_other_hosts_are_refused(env: Env) -> None:
+    assert client(env, host="evil.example").get("/api/config").status_code == 403
+
+
+def test_config_shows_platform_and_access(env: Env) -> None:
+    body = client(env).get("/api/config").json()
+    assert body["environment"] == "dev" and "LLM" in body["access"]["groups"]
+    assert body["platform"]["apim"]["kill_switch_seed"]["global"] == "false"
+
+
+def test_add_edit_and_remove_a_server(env: Env) -> None:
+    c = client(env)
+    assert (
+        c.put("/api/config/mcp_servers/github", json={"backend": "mcp-gateway", "groups": ["MCP"]}).status_code == 200
+    )
+    assert "github" in env.service.access().mcp_servers
+    assert c.delete("/api/config/mcp_servers/github").status_code == 200
+    assert "github" not in env.service.access().mcp_servers
+    assert c.delete("/api/config/mcp_servers/github").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "status"),
+    [
+        ("/api/config/mcp_servers/bad%20name", {"backend": "mcp-gateway"}, 422),
+        ("/api/config/mcp_servers/x", {"backend": "http://169.254.169.254"}, 400),
+        ("/api/config/mcp_servers/x", {"backend": "mcp-gateway", "groups": ["NOPE"]}, 400),
+        ("/api/config/groups/lower", {"description": "d"}, 422),
+        ("/api/config/nothing/x", {}, 404),
+        ("/api/config/groups/NEW", {"description": "d", "extra": 1}, 422),
+    ],
+)
+def test_invalid_edits_are_refused_and_nothing_is_saved(
+    env: Env, path: str, body: dict[str, object], status: int
+) -> None:
+    before = env.service.access()
+    assert client(env).put(path, json=body).status_code == status
+    assert env.service.access() == before
+
+
+def test_plan_then_apply_and_outputs(env: Env) -> None:
+    c = client(env)
+    assert c.get("/api/outputs").status_code == 404
+    plan = c.post("/api/plan").json()
+    assert plan["changes"] and len(plan["fingerprint"]) == 64
+    applied = c.post("/api/apply", json={"fingerprint": plan["fingerprint"]}).json()
+    assert len(applied["applied"]) == len(plan["changes"])
+    assert c.get("/api/outputs").json()["environment"] == "dev"
+
+
+def test_a_stale_plan_is_a_conflict(env: Env) -> None:
+    response = client(env).post("/api/apply", json={"fingerprint": "0" * 64})
+    assert response.status_code == 409 and "plan changed" in response.json()["error"]
+
+
+def test_approvals_through_the_api(tmp_path: Path) -> None:
+    from tests.factories import platform_dict
+
+    env = Env(tmp_path, {**platform_dict(), "approvals": {"require_distinct_approver": True}})
+    c = client(env)
+    fingerprint = c.post("/api/plan").json()["fingerprint"]
+    assert c.post("/api/apply", json={"fingerprint": fingerprint}).status_code == 403
+    assert c.post(f"/api/requests/{fingerprint}").status_code == 200
+    assert c.post(f"/api/requests/{fingerprint}/approve").status_code == 403
+    assert c.post("/api/requests/not-hex/approve").status_code == 422
+
+
+def test_saving_keeps_the_file_valid(env: Env) -> None:
+    client(env).put("/api/config/groups/NEW", json={"description": "New group."})
+    data = access_dict()
+    assert set(env.service.access().groups) == {*data["groups"], "NEW"}
