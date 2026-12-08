@@ -5,8 +5,36 @@ configuration. Runs on the operator's laptop with the operator's own
 `az login`; nothing of it runs in Azure. Terraform procures the resources
 (`../infra`); this tool owns everything configured on top of them.
 
-Status: config and contract in place; the reconciler and UI are being built
-(plan phase e).
+## Run
+
+```bash
+az login
+# backend (uv) and frontend (pnpm) dependencies, once
+make install
+# builds the UI and serves it on http://127.0.0.1:8600/
+make run ENV=dev
+```
+
+Edit groups, MCP servers, models and apps in the UI (or `config/<env>/access.yaml`),
+then **Plan & apply**: the plan lists every Entra and APIM change, deletions
+need an explicit confirmation, and apply refuses a plan that changed since you
+reviewed it. If a step fails, what that apply created is removed again.
+
+Without the UI: `cd backend && uv run reconcile dev plan`, then
+`uv run reconcile dev apply --fingerprint <from the plan>`.
+
+Your sign-in needs: owner of the platform app registrations and groups (or
+Application/Cloud Application Administrator), the right to create security
+groups and app registrations, APIM Service Contributor on the environment's
+APIM, and Azure Event Hubs Data Sender on the LLM audit hub (operators get it
+from the data stack). Every applied change is sent as a
+`com.aiplat.access.change.v1` event (source `admin-ui`).
+
+With `approvals.require_distinct_approver: true` (platform.yaml), a plan is
+applied only after another operator approved that exact plan (its
+fingerprint covers the content of every change), and not by the approver.
+
+Checks: `make check` (ruff, mypy, pytest with coverage; eslint, tsc, vitest).
 
 ## Files
 
