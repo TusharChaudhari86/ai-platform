@@ -1,7 +1,7 @@
 # AI Platform | Usage, Authentication and Authorization Logging Plan
 
 **Revision:** 2.2 (2026-12-08): evidence (user input, model and MCP output) written to blob through Event Hubs by the consumer (L13, L14). 2.1: no new hub; log events share the two existing hubs (L1, L2). 2.0 replaced 1.0, kept at [logging-plan.v1.md](logging-plan.v1.md).
-**Status:** Aligned 2026-12-08 (decisions in section 12). Nothing built yet; next is phase 0.
+**Status:** Built and running in DEV (2026-12-08). End-to-end test `stacks/env/gateway/test-logging.py dev` passes; section 13 lists what was verified and what changed during the build.
 **Scope:** DEV in the nonprod zone, inside the existing platform ([ai_platform_plan.md](ai_platform_plan.md), D1 to D26). Terraform in this repository; producer and consumer code in the `mcp-gateway` repository.
 
 ## 0. Goal
@@ -289,6 +289,25 @@ Premium Event Hubs with private endpoints and Azure Monitor Private Link Scope (
 | 8 | Evidence content (L15) | Raw request and raw response (plus the redaction count) only; the redacted answer is not stored again. |
 | 9 | Evidence readers | Nobody by default: no operator IP on the evidence firewall, no `Storage Blob Data Reader` grant. Added deliberately when someone must inspect evidence. |
 | 10 | `echo` stand-in (L15) | Accepted gap: `echo` keeps bypassing the gateway and has edge events but no evidence. It is due for removal (main plan, section 8). |
+
+## 13. Build record (2026-12-08)
+
+**Phase 0 findings.** In DEV: `return-response` runs neither `outbound` nor `on-error` (confirmed; hence the fragment before every refusal). A missing or bad token reaches `on-error` with source `validate-azure-ad-token` (reason `TokenNotPresent`, or the message, for example `Invalid JWT.`). `rate-limit-by-key` and `azure-openai-token-limit` 429s both reach `on-error` and are logged with rules `rate-limit` and `token-limit`.
+
+**Changes from the design above.**
+- `TenantId` is a reserved column in Log Analytics (dropped silently from a custom table, which then made the DCR invalid): the column is `EntraTenantId`. The `log_schema` tests now refuse reserved names.
+- log-ingest runs in the `mcp-gateway` namespace with its own service account and identity (`id-aiplat-logingest-dev-eus`), not its own namespace; a network policy admits no ingress at all.
+- Outbox layout: `pending/<hub>/<date>/<nanoseconds>-<event id>.json` for events waiting for replay, `payloads/<hub>/<date>/<event id>.json` for oversized payloads; log-ingest deletes a payload blob only after the whole batch is written, so a retried batch can read it again.
+- On first start (no checkpoint) log-ingest begins at the newest event: older events on the hubs predate the contract.
+- App names come from the onboarding stack's `apps` output (now with `owner` and `kind`), rendered into a ConfigMap at deploy time.
+- `AiplatReconciliation()` counts only requests after the first edge event.
+- Every LLM refusal now returns `x-correlation-id`, so a caller can quote it.
+
+**Verified end to end in DEV** (`test-logging.py`, 14 checks): allowed LLM call with prompt, cached, completion, reasoning and total tokens and the remaining token budget; missing, malformed and wrong-audience tokens (401, with reason); a model the app has no role for (403, `app-role`); MCP `tools/list` and a read tool through mcp-gateway with complete evidence; a secret in tool arguments (gateway policy deny, finding counted, no text stored); the echo stand-in (edge event only); APIM rate limit and token limit (429); the global kill switch (503, `not_evaluated`); an access-change event from `grant_access.py`; exactly one edge event per request; no prompt, answer or secret text in any table. All 35 workbook queries run. Reconciliation: no APIM request without an edge event.
+
+**Covered by unit tests only, not yet exercised live:** outbox replay after a hub outage, oversized payloads through the outbox, evidence tamper detection, ingestion retries, user (delegated) calls with access groups (`group-grant`, needs an interactive sign-in), and the exchange-refused path.
+
+**Where the code is.** ai_platform: `modules/log_schema`, `log_tables` (functions in `functions/`, workbook in `workbook.tf`), `log_dcr`, `apim_logging`; changes in `naming`, `audit`, `apim_llm_api`, `apim_mcp_api`, `app_onboarding`, the `shared`, `data`, `aks`, `gateway` and `identity` stacks; `stacks/env/gateway/test-logging.py`. mcp-gateway: `gateway/events.py` and the capture changes, `log_ingest/`, `log-ingest.Dockerfile`, `deploy/render.py`, `deploy/deploy.sh`.
 
 ## References
 
