@@ -111,3 +111,18 @@ def test_saving_keeps_the_file_valid(env: Env) -> None:
     client(env).put("/api/config/groups/NEW", json={"description": "New group."})
     data = access_dict()
     assert set(env.service.access().groups) == {*data["groups"], "NEW"}
+
+
+def test_the_page_may_run_its_own_inline_scripts_and_nothing_else(env: Env) -> None:
+    import base64
+    import hashlib
+
+    static = env.service.workspace.root / "out"
+    static.mkdir(exist_ok=True)
+    script = 'self.__next_f.push([1,"x"])'
+    (static / "index.html").write_text(f'<html><script>{script}</script><script src="/a.js"></script></html>')
+    c = TestClient(create_app(env.service, static_dir=static, session=SESSION), base_url="http://127.0.0.1:8600")
+    policy = c.get("/").headers["content-security-policy"]
+    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    assert f"script-src 'self' 'sha256-{digest}'" in policy
+    assert "unsafe-inline" not in policy.split("script-src")[1].split(";")[0]

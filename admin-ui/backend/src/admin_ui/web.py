@@ -6,7 +6,10 @@ receives (HttpOnly, SameSite=Strict), so other sites in the operator's browser
 cannot call it (CSRF). Azure access is the operator's own az login.
 """
 
+import base64
+import hashlib
 import json
+import re
 import secrets
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -42,6 +45,24 @@ SECTIONS: dict[str, tuple[str, type[BaseModel]]] = {
 }
 
 
+INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.S)
+
+
+def content_security_policy(static_dir: Path | None) -> str:
+    """Scripts from this origin plus exactly the inline scripts of the built pages (by hash)."""
+    hashes: set[str] = set()
+    if static_dir is not None and static_dir.is_dir():
+        for page in static_dir.rglob("*.html"):
+            for match in INLINE_SCRIPT.finditer(page.read_text(errors="replace")):
+                digest = base64.b64encode(hashlib.sha256(match.group(1).encode()).digest()).decode()
+                hashes.add(f"'sha256-{digest}'")
+    scripts = " ".join(["'self'", *sorted(hashes)])
+    return (
+        f"default-src 'self'; script-src {scripts}; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    )
+
+
 class ApplyRequest(BaseModel):
     fingerprint: str
     confirm_deletes: bool = False
@@ -49,6 +70,7 @@ class ApplyRequest(BaseModel):
 
 def create_app(service: Service, static_dir: Path | None = None, session: str | None = None) -> FastAPI:
     token = session or secrets.token_urlsafe(32)
+    policy = content_security_policy(static_dir)
     app = FastAPI(title="AI platform admin UI", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -64,7 +86,7 @@ def create_app(service: Service, static_dir: Path | None = None, session: str | 
             response.set_cookie(COOKIE, token, httponly=True, samesite="strict", secure=False, path="/")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'"
+        response.headers["Content-Security-Policy"] = policy
         return response
 
     @app.exception_handler(ConfigError)
