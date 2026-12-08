@@ -1,0 +1,104 @@
+@{
+      var v = context.Variables;
+      var logUpn = ${log_user_upn};
+      var logIp = ${log_client_ip};
+      var api = v.GetValueOrDefault&lt;string&gt;("edgeApi", "");
+      var phase = v.GetValueOrDefault&lt;string&gt;("edgePhase", "");
+      var deny = v.GetValueOrDefault&lt;string&gt;("edgeDeny", "").Split('|');
+      var err = v.GetValueOrDefault&lt;string&gt;("edgeError", "").Split('|');
+      Jwt jwt = v.ContainsKey("jwt") ? (Jwt)v["jwt"] : null;
+
+      int status = context.Response.StatusCode;
+      if (deny.Length == 2) { status = int.Parse(deny[1]); } else if (err.Length == 2) { status = int.Parse(err[1]); }
+
+      var authOutcome = jwt != null ? "success" : "not_evaluated";
+      var failure = "";
+      var rule = deny.Length == 2 ? deny[0] : "";
+      if (phase == "error" &amp;&amp; context.LastError != null) {
+        var src = context.LastError.Source ?? "";
+        if (src == "validate-azure-ad-token" || src == "validate-jwt") { authOutcome = "failure"; failure = context.LastError.Reason ?? "invalid-token"; }
+        else if (src.Contains("token-limit")) { rule = "token-limit"; }
+        else if (src.Contains("rate-limit")) { rule = "rate-limit"; }
+      }
+      var decision = rule != "" ? "deny" : (v.ContainsKey("authzAllow") ? "allow" : "");
+      if (decision == "allow") { rule = v.GetValueOrDefault&lt;string&gt;("authzAllow", ""); }
+
+      var exMode = "none";
+      var exOutcome = "";
+      var entraCode = "";
+      if (v.ContainsKey("tokenResponse")) {
+        exMode = "new";
+        var tr = (IResponse)v["tokenResponse"];
+        if (tr == null || tr.StatusCode &gt;= 500) { exOutcome = "error"; }
+        else if (tr.StatusCode != 200) {
+          exOutcome = "refused";
+          try { entraCode = tr.Body.As&lt;JObject&gt;(preserveContent: true)["error_codes"][0].ToString(); } catch { }
+        }
+        else { exOutcome = "success"; }
+      } else if (v.ContainsKey("serverToken")) { exMode = "cached"; exOutcome = "success"; }
+
+      var resource = api == "mcp" ? v.GetValueOrDefault&lt;string&gt;("edgeServer", "") : v.GetValueOrDefault&lt;string&gt;("model", "");
+      var stream = v.GetValueOrDefault&lt;bool&gt;("isStream", false);
+      JObject usage = null;
+      if (api == "llm") {
+        usage = new JObject(
+          new JProperty("model", v.GetValueOrDefault&lt;string&gt;("model", "")),
+          new JProperty("stream", stream),
+          new JProperty("source", "missing"));
+        if (v.ContainsKey("remainingTokens")) { usage["remaining_tokens"] = Convert.ToInt64(v["remainingTokens"]); }
+        if (phase == "outbound" &amp;&amp; status &lt; 400 &amp;&amp; !stream) {
+          try {
+            var u = context.Response.Body.As&lt;JObject&gt;(preserveContent: true)["usage"];
+            if (u != null &amp;&amp; u.Type == JTokenType.Object) {
+              usage["prompt_tokens"] = u["prompt_tokens"];
+              usage["completion_tokens"] = u["completion_tokens"];
+              usage["total_tokens"] = u["total_tokens"];
+              usage["cached_tokens"] = u.SelectToken("prompt_tokens_details.cached_tokens");
+              usage["reasoning_tokens"] = u.SelectToken("completion_tokens_details.reasoning_tokens");
+              usage["source"] = "response";
+            }
+          } catch { }
+        }
+      }
+
+      var tokenKind = jwt == null ? "" : (jwt.Claims.ContainsKey("scp") ? "user" : "app");
+      var upn = "";
+      if (jwt != null &amp;&amp; logUpn) { upn = jwt.Claims.GetValueOrDefault("upn", jwt.Claims.GetValueOrDefault("preferred_username", "")); }
+
+      return new JObject(
+        new JProperty("specversion", "1.0"),
+        new JProperty("id", Guid.NewGuid().ToString()),
+        new JProperty("source", "/aiplat/${environment}/apim"),
+        new JProperty("type", "com.aiplat.edge.request.v1"),
+        new JProperty("time", DateTime.UtcNow.ToString("o")),
+        new JProperty("correlationid", context.RequestId.ToString()),
+        new JProperty("environment", "${environment}"),
+        new JProperty("datacontenttype", "application/json"),
+        new JProperty("data", new JObject(
+          new JProperty("api", api),
+          new JProperty("operation", context.Operation != null ? context.Operation.Id : ""),
+          new JProperty("server", api == "mcp" ? resource : ""),
+          new JProperty("method", context.Request.Method),
+          new JProperty("status", status),
+          new JProperty("duration_ms", (long)context.Elapsed.TotalMilliseconds),
+          new JProperty("client_ip", logIp ? context.Request.IpAddress : ""),
+          new JProperty("auth", new JObject(
+            new JProperty("outcome", authOutcome),
+            new JProperty("failure_reason", failure),
+            new JProperty("token_kind", tokenKind),
+            new JProperty("tenant_id", jwt == null ? "" : jwt.Claims.GetValueOrDefault("tid", "")),
+            new JProperty("app_id", jwt == null ? "" : jwt.Claims.GetValueOrDefault("azp", jwt.Claims.GetValueOrDefault("appid", ""))),
+            new JProperty("user_oid", tokenKind == "user" ? jwt.Claims.GetValueOrDefault("oid", "") : ""),
+            new JProperty("user_upn", upn))),
+          new JProperty("exchange", new JObject(
+            new JProperty("mode", exMode),
+            new JProperty("outcome", exOutcome),
+            new JProperty("entra_error_code", entraCode))),
+          new JProperty("authz", new JObject(
+            new JProperty("decision", decision),
+            new JProperty("rule", rule),
+            new JProperty("resource_type", api == "mcp" ? "mcp_server" : "model"),
+            new JProperty("resource", resource))),
+          new JProperty("usage", usage)))
+      ).ToString(Newtonsoft.Json.Formatting.None);
+    }

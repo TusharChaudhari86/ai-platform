@@ -1,0 +1,15 @@
+<fragment>
+  <choose>
+    <when condition="@(!context.Variables.ContainsKey(&quot;edgeEventSent&quot;))">
+      <set-variable name="edgeEventSent" value="@(true)" />
+      <choose>
+        <when condition="@(context.Variables.GetValueOrDefault&lt;string&gt;(&quot;edgeApi&quot;, &quot;&quot;) == &quot;mcp&quot;)">
+          <log-to-eventhub logger-id="${mcp_logger}">${builder}</log-to-eventhub>
+        </when>
+        <otherwise>
+          <log-to-eventhub logger-id="${llm_logger}">${builder}</log-to-eventhub>
+        </otherwise>
+      </choose>
+    </when>
+  </choose>
+</fragment>
