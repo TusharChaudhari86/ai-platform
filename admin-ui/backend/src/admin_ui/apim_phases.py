@@ -18,10 +18,26 @@ STAMP = re.compile(r"<!--\s*admin-ui sha256=([0-9a-f]{64})\s*-->")
 MANAGED_PREFIX = "mcp-"
 
 
+def _root_start_end(xml: str) -> int:
+    """Index just after the root element's start tag, past any leading comments or declarations."""
+    pos = 0
+    while True:
+        pos = len(xml) - len(xml[pos:].lstrip())
+        if xml.startswith("<!--", pos):
+            pos = xml.index("-->", pos) + 3
+        elif xml.startswith("<?", pos):
+            pos = xml.index("?>", pos) + 2
+        else:
+            break
+    if not xml.startswith("<", pos):
+        raise ValueError("policy has no root element")
+    return xml.index(">", pos) + 1
+
+
 def stamp(xml: str) -> str:
     """The policy with its digest as a comment just inside the root element."""
     digest = policy_digest(xml)
-    end = xml.index(">", xml.index("<")) + 1
+    end = _root_start_end(xml)
     return f"{xml[:end]}\n  <!-- admin-ui sha256={digest} -->{xml[end:]}"
 
 
@@ -90,6 +106,7 @@ def base(ctx: Ctx) -> list[Change]:
                 "create" if live_xml is None else "update",
                 "edge-event fragment",
                 run=lambda: apim.put_policy(path, xml),
+                undo=(lambda _obj: apim.delete(path)) if live_xml is None else None,
                 digest=stamped_digest(xml) or "",
             )
         )

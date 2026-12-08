@@ -80,3 +80,26 @@ def test_edge_fragment_logs_to_both_audit_loggers_with_the_environment() -> None
 def test_policy_digest_is_stable_and_whitespace_insensitive() -> None:
     assert policy_digest("<a>\n  <b/>\n</a>") == policy_digest("<a><b/></a>")
     assert policy_digest("<a/>") != policy_digest("<b/>")
+
+
+def test_the_stamp_goes_inside_the_root_element_after_leading_comments() -> None:
+    from admin_ui.apim_phases import stamp, stamped_digest
+
+    xml = "<!--\n  a comment with <model> and -> arrows\n-->\n<policies>\n  <inbound />\n</policies>"
+    stamped = stamp(xml)
+    ET.fromstring(stamped)
+    assert stamped.startswith(xml.split("<policies>")[0] + "<policies>\n  <!-- admin-ui sha256=")
+    assert stamped_digest(stamped) == policy_digest(xml)
+
+
+def test_real_policies_stay_valid_xml_when_stamped() -> None:
+    from admin_ui.apim_phases import stamp
+
+    for xml in (
+        llm_policy(TF, PLATFORM, platform_api_client_id=FORWARDER, grants=";"),
+        mcp_policy(TF, PLATFORM, "echo", platform_api_client_id=FORWARDER, group_ids=["g1"]),
+        edge_fragment(TF, PLATFORM),
+    ):
+        stamped = stamp(xml)
+        ET.fromstring(stamped)
+        assert "--" not in stamped.split("admin-ui sha256=")[1].split("-->")[0]

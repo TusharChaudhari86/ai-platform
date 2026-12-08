@@ -4,6 +4,8 @@ import itertools
 from dataclasses import dataclass, field
 from typing import Any
 
+import defusedxml.ElementTree as ET
+
 Obj = dict[str, Any]
 _counter = itertools.count(1)
 
@@ -233,6 +235,7 @@ class FakeApim:
 
     def put_policy(self, path: str, xml: str) -> None:
         self.calls.append(f"policy {path}")
+        ET.fromstring(xml)  # APIM refuses XML that does not parse (comments with "--", say)
         if path == self.fail_on_path:
             raise RuntimeError(f"injected failure on {path}")
         api = path.split("/policies/")[0]
