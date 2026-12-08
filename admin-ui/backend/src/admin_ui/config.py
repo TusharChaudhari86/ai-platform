@@ -89,11 +89,17 @@ class ApimConfig(Strict):
     kill_switch_seed: KillSwitchSeed = KillSwitchSeed()
 
 
+class Approvals(Strict):
+    # Two-step changes: Apply needs an approval by an operator other than the one who asked.
+    require_distinct_approver: bool = False
+
+
 class PlatformConfig(Strict):
     owners: list[Guid] = Field(min_length=1)
     platform_api: PlatformApi = PlatformApi()
     apim: ApimConfig
     approved_mcp_backends: list[Origin] = []
+    approvals: Approvals = Approvals()
 
 
 # --- access.yaml ---------------------------------------------------------------

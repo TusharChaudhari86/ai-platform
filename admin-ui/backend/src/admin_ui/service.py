@@ -1,0 +1,147 @@
+"""Plan, approve and apply one environment: shared by the CLI and the web API."""
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from admin_ui import audit, engine
+from admin_ui.config import (
+    AccessConfig,
+    ConfigError,
+    PlatformConfig,
+    check_references,
+    load_access,
+    load_platform,
+    save_access,
+)
+from admin_ui.inputs import TfInputs
+from admin_ui.outputs import build_outputs, write_private_json
+from admin_ui.ports import Apim, Directory
+from admin_ui.reconcile import PHASES
+
+
+class ApprovalError(PermissionError):
+    """Apply needs an approval it does not have."""
+
+
+@dataclass(frozen=True)
+class Workspace:
+    root: Path  # the admin-ui folder
+    env: str
+
+    @property
+    def config(self) -> Path:
+        return self.root / "config" / self.env
+
+    @property
+    def state(self) -> Path:
+        return self.root / "state" / self.env
+
+    @property
+    def outputs(self) -> Path:
+        return self.state / "outputs.json"
+
+    def request(self, fingerprint: str) -> Path:
+        return self.state / "requests" / f"{fingerprint}.json"
+
+
+@dataclass
+class Service:
+    workspace: Workspace
+    inputs: Callable[[], TfInputs]
+    directory: Callable[[], Directory]
+    apim: Callable[[TfInputs], Apim]
+    operator_oid: Callable[[], str]
+    sender: Callable[[TfInputs], audit.Sender]
+    _tf: TfInputs | None = field(default=None, init=False)
+
+    # --- config ---------------------------------------------------------------------
+
+    def tf(self) -> TfInputs:
+        if self._tf is None:
+            self._tf = self.inputs()
+        return self._tf
+
+    def platform(self) -> PlatformConfig:
+        return load_platform(self.workspace.config / "platform.yaml")
+
+    def access(self) -> AccessConfig:
+        return load_access(self.workspace.config / "access.yaml")
+
+    def save_access(self, access: AccessConfig) -> None:
+        check_references(access, self.platform(), self.tf().deployments)
+        save_access(self.workspace.config / "access.yaml", access)
+
+    def _ctx(self) -> engine.Ctx:
+        tf, platform, access = self.tf(), self.platform(), self.access()
+        check_references(access, platform, tf.deployments)
+        return engine.Ctx(tf, platform, access, self.directory(), self.apim(tf))
+
+    # --- plan, approve, apply -------------------------------------------------------------
+
+    def plan(self) -> engine.Plan:
+        return engine.plan(self._ctx(), PHASES)
+
+    def request_approval(self, fingerprint: str) -> dict[str, Any]:
+        record = {"fingerprint": fingerprint, "requested_by": self.operator_oid(), "approved_by": None}
+        write_private_json(self.workspace.request(fingerprint), record)
+        return record
+
+    def approve(self, fingerprint: str) -> dict[str, Any]:
+        path = self.workspace.request(fingerprint)
+        if not path.is_file():
+            raise ApprovalError("No request for this plan; ask for approval first.")
+        record: dict[str, Any] = json.loads(path.read_text())
+        approver = self.operator_oid()
+        if self.platform().approvals.require_distinct_approver and approver == record["requested_by"]:
+            raise ApprovalError("You asked for this change; another operator must approve it.")
+        record = {**record, "approved_by": approver, "approved_at": _now()}
+        write_private_json(path, record)
+        return record
+
+    def _approver(self, fingerprint: str) -> str | None:
+        path = self.workspace.request(fingerprint)
+        record = json.loads(path.read_text()) if path.is_file() else {}
+        approver = record.get("approved_by")
+        if self.platform().approvals.require_distinct_approver and not approver:
+            raise ApprovalError("This plan needs an approval by another operator before it can be applied.")
+        return approver if isinstance(approver, str) else None
+
+    def apply(self, fingerprint: str, confirm_deletes: bool) -> list[engine.Change]:
+        approver = self._approver(fingerprint)
+        tf = self.tf()
+        context = audit.AuditContext(tf.environment, self.operator_oid(), fingerprint, approver)
+        events: list[dict[str, Any]] = []
+
+        def listen(change: engine.Change, result: str, message: str) -> None:
+            events.append(audit.access_event(context, change, result, message))
+
+        try:
+            done = engine.apply(self._ctx, PHASES, fingerprint, confirm_deletes, listen)
+        finally:
+            if events:
+                audit.send_or_spool(events, self.sender(tf), self.workspace.state / "access-events.spool")
+        self.write_outputs()
+        snapshot = {"time": _now(), "fingerprint": fingerprint, "changes": [c.view() for c in done]}
+        write_private_json(self.workspace.state / "applied" / f"{_stamp()}.json", snapshot)
+        return done
+
+    def write_outputs(self) -> dict[str, Any]:
+        tf = self.tf()
+        data = build_outputs(tf, self.platform(), self.access(), self.directory())
+        write_private_json(self.workspace.outputs, data)
+        return data
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _stamp() -> str:
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
+__all__ = ["ApprovalError", "ConfigError", "Service", "Workspace"]

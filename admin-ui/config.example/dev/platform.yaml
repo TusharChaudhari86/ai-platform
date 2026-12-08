@@ -37,3 +37,8 @@ apim:
 # 10.20.0.250: the echo stand-in (stacks/env/gateway/k8s/echo-stub.yaml).
 approved_mcp_backends:
   - http://10.20.0.250
+
+# Two-step changes: Apply needs an approval by another operator. Off for the
+# one-person DEV POC; on in nonprod.
+approvals:
+  require_distinct_approver: false
