@@ -68,6 +68,35 @@ resource "azurerm_role_assignment" "apim_audit" {
   principal_id         = data.azurerm_api_management.this.identity[0].principal_id
 }
 
+# MCP edge events go to the MCP audit hub (logging plan L1).
+resource "azurerm_role_assignment" "apim_audit_mcp" {
+  scope                = local.ids.event_hubs["mcp_exchanges"]
+  role_definition_name = "Azure Event Hubs Data Sender"
+  principal_id         = data.azurerm_api_management.this.identity[0].principal_id
+}
+
+# One edge event per request on both APIs (logging plan L4).
+module "apim_logging" {
+  source = "../../../modules/apim_logging"
+
+  api_management_id         = data.azurerm_api_management.this.id
+  api_management_name       = local.names.apim
+  resource_group_name       = local.names.resource_group
+  environment               = var.environment
+  event_hubs_namespace_name = local.names.event_hubs_namespace
+  event_hub_names           = { llm = local.names.event_hubs["llm_requests"], mcp = local.names.event_hubs["mcp_exchanges"] }
+  log_user_upn              = var.log_user_upn
+  log_client_ip             = var.log_client_ip
+
+  depends_on = [azurerm_role_assignment.apim_audit, azurerm_role_assignment.apim_audit_mcp]
+}
+
+# The LLM logger moved from the LLM API module to apim_logging.
+moved {
+  from = module.llm_api.azurerm_api_management_logger.llm_audit
+  to   = module.apim_logging.azurerm_api_management_logger.this["llm"]
+}
+
 # The platform API trusts APIM's identity instead of holding a secret: APIM
 # presents a token of that identity as the client assertion when it exchanges
 # a caller's token for a server token.
@@ -100,20 +129,19 @@ module "kill_switch" {
 module "llm_api" {
   source = "../../../modules/apim_llm_api"
 
-  api_management_name       = local.names.apim
-  resource_group_name       = local.names.resource_group
-  environment               = var.environment
-  tenant_id                 = var.tenant_id
-  audience_client_id        = data.azuread_application.platform_api.client_id
-  audience_uri              = local.names.platform_api_uri
-  kill_switch               = module.kill_switch.named_values
-  backend_url               = "https://${local.names.openai}.openai.azure.com/openai"
-  event_hubs_namespace_name = local.names.event_hubs_namespace
-  event_hub_name            = local.names.event_hubs["llm_requests"]
-  tokens_per_minute         = var.llm_tokens_per_minute
-  model_group_ids           = module.res_groups.llm_model_group_ids
-  gateway                   = var.mcp_gateway_url == null ? null : merge(local.token_exchange, { url = "${var.mcp_gateway_url}/llm/openai" })
-  token_trace               = var.token_trace
+  api_management_name = local.names.apim
+  resource_group_name = local.names.resource_group
+  environment         = var.environment
+  tenant_id           = var.tenant_id
+  audience_client_id  = data.azuread_application.platform_api.client_id
+  audience_uri        = local.names.platform_api_uri
+  kill_switch         = module.kill_switch.named_values
+  backend_url         = "https://${local.names.openai}.openai.azure.com/openai"
+  edge_event_fragment = module.apim_logging.fragment_id
+  tokens_per_minute   = var.llm_tokens_per_minute
+  model_group_ids     = module.res_groups.llm_model_group_ids
+  gateway             = var.mcp_gateway_url == null ? null : merge(local.token_exchange, { url = "${var.mcp_gateway_url}/llm/openai" })
+  token_trace         = var.token_trace
 
   # The policy signs exchanges with the credential; it must exist first.
   depends_on = [azuread_application_federated_identity_credential.apim_token_exchange]
@@ -134,6 +162,7 @@ module "mcp_api" {
   calls_per_minute    = var.mcp_calls_per_minute
   token_exchange      = local.token_exchange
   token_trace         = var.token_trace
+  edge_event_fragment = module.apim_logging.fragment_id
 
   # The policy signs exchanges with the credential; it must exist first.
   depends_on = [azuread_application_federated_identity_credential.apim_token_exchange]

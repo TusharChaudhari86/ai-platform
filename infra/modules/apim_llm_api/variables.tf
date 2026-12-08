@@ -52,16 +52,6 @@ variable "backend_url" {
   }
 }
 
-variable "event_hubs_namespace_name" {
-  description = "Event Hubs namespace that receives audit records."
-  type        = string
-}
-
-variable "event_hub_name" {
-  description = "Event hub that receives LLM audit records."
-  type        = string
-}
-
 variable "tokens_per_minute" {
   description = "Tokens per minute each caller (user or app) may use."
   type        = number
@@ -121,4 +111,9 @@ variable "token_trace" {
   description = "DEV only: replies carry the identity proof APIM signed for the token exchange (header and payload, no signature) in x-gov-apim-assertion, and x-gov-apim-exchange = new or cached. Never in production."
   type        = bool
   default     = false
+}
+
+variable "edge_event_fragment" {
+  description = "Policy fragment that sends the edge event (apim_logging module), included at every exit."
+  type        = string
 }

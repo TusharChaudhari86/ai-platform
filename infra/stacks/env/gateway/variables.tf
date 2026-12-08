@@ -41,3 +41,15 @@ variable "token_trace" {
   type        = bool
   default     = false
 }
+
+variable "log_user_upn" {
+  description = "Put the user's principal name in edge events (personal data; logging plan L6)."
+  type        = bool
+  default     = false
+}
+
+variable "log_client_ip" {
+  description = "Put the caller's IP address in edge events (personal data; logging plan L6)."
+  type        = bool
+  default     = false
+}

@@ -2,16 +2,15 @@
 mock_provider "azurerm" {}
 
 variables {
-  api_management_name       = "apim-test"
-  resource_group_name       = "rg-test"
-  environment               = "dev"
-  tenant_id                 = "00000000-0000-0000-0000-000000000002"
-  audience_client_id        = "00000000-0000-0000-0000-0000000000c1"
-  audience_uri              = "api://aiplat-platform-api-dev"
-  kill_switch               = { global = "kill-switch-global", blocklist = "kill-switch-blocklist" }
-  backend_url               = "https://oai-test.openai.azure.com/openai"
-  event_hubs_namespace_name = "evhns-test"
-  event_hub_name            = "evh-llm-requests"
+  api_management_name = "apim-test"
+  resource_group_name = "rg-test"
+  environment         = "dev"
+  tenant_id           = "00000000-0000-0000-0000-000000000002"
+  audience_client_id  = "00000000-0000-0000-0000-0000000000c1"
+  audience_uri        = "api://aiplat-platform-api-dev"
+  kill_switch         = { global = "kill-switch-global", blocklist = "kill-switch-blocklist" }
+  backend_url         = "https://oai-test.openai.azure.com/openai"
+  edge_event_fragment = "aiplat-edge-event"
   model_group_ids = {
     "gpt-5-mini"    = ["00000000-0000-0000-0000-00000000011a"]
     "claude-sonnet" = ["00000000-0000-0000-0000-00000000011a", "00000000-0000-0000-0000-00000000044d"]
@@ -56,16 +55,36 @@ run "only_stateless_inference_routes_are_published" {
   }
 }
 
-run "audit_goes_to_the_hub_with_managed_identity" {
+run "every_exit_sends_the_edge_event" {
   command = plan
+
+  # return-response ends the pipeline (neither outbound nor on-error runs), so
+  # each one must be preceded by the fragment (logging plan L4).
+  assert {
+    condition = (
+      length(regexall("<return-response>", azurerm_api_management_api_policy.llm.xml_content)) > 0 &&
+      length(regexall("<include-fragment fragment-id=\"aiplat-edge-event\" />\\s*<return-response>", azurerm_api_management_api_policy.llm.xml_content)) == length(regexall("<return-response>", azurerm_api_management_api_policy.llm.xml_content))
+    )
+    error_message = "A return-response without the edge event before it."
+  }
 
   assert {
     condition = (
-      azurerm_api_management_logger.llm_audit.eventhub[0].name == "evh-llm-requests" &&
-      azurerm_api_management_logger.llm_audit.eventhub[0].endpoint_uri == "evhns-test.servicebus.windows.net" &&
-      azurerm_api_management_logger.llm_audit.eventhub[0].connection_string == null
+      can(regex("(?s)<outbound>.*edgePhase\" value=\"outbound\".*aiplat-edge-event.*</outbound>", azurerm_api_management_api_policy.llm.xml_content)) &&
+      can(regex("(?s)<on-error>.*edgePhase\" value=\"error\".*aiplat-edge-event.*</on-error>", azurerm_api_management_api_policy.llm.xml_content)) &&
+      !strcontains(azurerm_api_management_api_policy.llm.xml_content, "log-to-eventhub")
     )
-    error_message = "Logger uses the hub endpoint and APIM's identity, no connection string."
+    error_message = "Outbound and on-error send the edge event; no other logging."
+  }
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "edgeDeny\" value=\"group-grant|403\"") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "edgeDeny\" value=\"app-role|403\"") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "edgeDeny\" value=\"killswitch-global|503\"") &&
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "remaining-tokens-variable-name=\"remainingTokens\"")
+    )
+    error_message = "Each refusal names its rule; the token limit leaves the remaining tokens for the event."
   }
 }
 
@@ -81,7 +100,7 @@ run "policy_enforces_the_platform_rules_in_order" {
       !strcontains(azurerm_api_management_api_policy.llm.xml_content, "LLM.Invoke.All") &&
       strcontains(azurerm_api_management_api_policy.llm.xml_content, "tokens-per-minute=\"10000\"") &&
       strcontains(azurerm_api_management_api_policy.llm.xml_content, "<authentication-managed-identity resource=\"https://cognitiveservices.azure.com\" />") &&
-      strcontains(azurerm_api_management_api_policy.llm.xml_content, "logger-id=\"llm-audit\"")
+      strcontains(azurerm_api_management_api_policy.llm.xml_content, "aiplat-edge-event")
     )
     error_message = "Token check, permission, token limit, managed identity and audit are all in the policy."
   }

@@ -9,6 +9,7 @@ variables {
   audience_client_id  = "00000000-0000-0000-0000-0000000000c1"
   audience_uri        = "api://aiplat-platform-api-dev"
   kill_switch         = { global = "kill-switch-global", blocklist = "kill-switch-blocklist" }
+  edge_event_fragment = "aiplat-edge-event"
   token_exchange = {
     forwarder_client_id    = "00000000-0000-0000-0000-0000000000c1"
     identity_client_id     = "00000000-0000-0000-0000-0000000000f1"
@@ -219,5 +220,29 @@ run "token_trace_shows_the_identity_proof_without_its_signature" {
       strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "p[0] + \".\" + p[1] + \".\" + p[2].Length")
     )
     error_message = "Token trace: header and payload of APIM's assertion and only the signature's length."
+  }
+}
+
+run "every_exit_sends_the_edge_event" {
+  command = plan
+
+  # return-response ends the pipeline (neither outbound nor on-error runs), so
+  # each one must be preceded by the fragment (logging plan L4).
+  assert {
+    condition = alltrue([
+      for p in azurerm_api_management_api_policy.mcp :
+      length(regexall("<include-fragment fragment-id=\"aiplat-edge-event\" />\\s*<return-response>", p.xml_content)) == length(regexall("<return-response>", p.xml_content)) &&
+      can(regex("(?s)<outbound>.*edgePhase\" value=\"outbound\".*aiplat-edge-event.*</outbound>", p.xml_content)) &&
+      can(regex("(?s)<on-error>.*edgePhase\" value=\"error\".*aiplat-edge-event.*</on-error>", p.xml_content))
+    ])
+    error_message = "Every exit of every MCP policy sends the edge event."
+  }
+
+  assert {
+    condition = (
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "<set-variable name=\"edgeServer\" value=\"echo\" />") &&
+      strcontains(azurerm_api_management_api_policy.mcp["echo"].xml_content, "edgeDeny\" value=\"group-grant|403\"")
+    )
+    error_message = "Events name the server and the refusing rule."
   }
 }

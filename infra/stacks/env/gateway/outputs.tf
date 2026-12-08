@@ -81,5 +81,12 @@ output "service" {
     outbox_account_url   = "https://${local.names.evidence_storage}.blob.core.windows.net"
     outbox_container     = local.names.outbox_container
     openai_endpoint      = "https://${local.names.openai}.openai.azure.com"
+
+    # log-ingest (logging plan L3, L13): its consumer group and containers.
+    environment               = var.environment
+    evidence_container        = local.names.evidence_container
+    log_consumer_group        = local.names.log_consumer_group
+    log_checkpoints_container = local.names.log_checkpoints_container
+    log_quarantine_container  = local.names.log_quarantine_container
   }
 }

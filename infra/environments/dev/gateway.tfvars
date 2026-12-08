@@ -23,3 +23,8 @@ mcp_gateway_url = "http://10.20.0.251"
 
 # DEV only: show every token in the flow (no signatures) for the sandbox UI.
 token_trace = true
+
+# Edge events (logging plan L6, section 12 item 2): user principal name and
+# client IP are recorded in DEV, where every user is a test account.
+log_user_upn  = true
+log_client_ip = true

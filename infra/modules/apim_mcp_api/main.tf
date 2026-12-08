@@ -64,6 +64,7 @@ resource "azurerm_api_management_api_policy" "mcp" {
     kill_switch_blocklist = var.kill_switch.blocklist
     calls_per_minute      = var.calls_per_minute
     token_trace           = var.token_trace
+    edge_event_fragment   = var.edge_event_fragment
 
     forwarder_client_id               = var.token_exchange.forwarder_client_id
     token_exchange_identity_client_id = var.token_exchange.identity_client_id

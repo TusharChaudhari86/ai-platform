@@ -15,13 +15,19 @@
      forwarded without a server token
   7. forward server token, calling app, correlation ID; drop spoofable headers
   8. stream the result back unbuffered
+  9. edge event (logging plan L4) at every exit: before each return-response,
+     end of outbound, on-error
 -->
 <policies>
   <inbound>
     <base />
     <set-variable name="correlationId" value="@(context.RequestId.ToString())" />
+    <set-variable name="edgeApi" value="mcp" />
+    <set-variable name="edgeServer" value="${server}" />
     <choose>
       <when condition="@(&quot;{{${kill_switch_global}}}&quot;.Equals(&quot;true&quot;, StringComparison.OrdinalIgnoreCase))">
+        <set-variable name="edgeDeny" value="killswitch-global|503" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="503" reason="Service Unavailable" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -42,6 +48,8 @@
     <set-variable name="isUser" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.ContainsKey(&quot;scp&quot;))" />
     <choose>
       <when condition="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; var scp = jwt.Claims.GetValueOrDefault(&quot;scp&quot;, &quot;&quot;).Split(' '); var roles = jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(','); return !(scp.Contains(&quot;mcp.invoke&quot;) || roles.Contains(&quot;MCP.Invoke.${server}&quot;)); }">
+        <set-variable name="edgeDeny" value="scope-or-role|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -50,6 +58,8 @@
         </return-response>
       </when>
       <when condition="@{ var blocked = &quot;{{${kill_switch_blocklist}}}&quot;.Split(',').Select(v =&gt; v.Trim()); return blocked.Contains((string)context.Variables[&quot;callerId&quot;]) || blocked.Contains(&quot;${server}&quot;); }">
+        <set-variable name="edgeDeny" value="blocklist|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -61,6 +71,8 @@
     <!-- Access groups (RES): a user reaches only the servers their groups grant. -->
     <choose>
       <when condition="@((bool)context.Variables[&quot;isUser&quot;] &amp;&amp; ((Jwt)context.Variables[&quot;jwt&quot;]).Claims.ContainsKey(&quot;_claim_names&quot;))">
+        <set-variable name="edgeDeny" value="group-overage|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -75,6 +87,8 @@
         var groups = jwt.Claims.ContainsKey(&quot;groups&quot;) ? jwt.Claims[&quot;groups&quot;] : new string[0];
         return !groups.Any(g =&gt; allowed.Contains(g));
       }">
+        <set-variable name="edgeDeny" value="group-grant|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -83,6 +97,8 @@
         </return-response>
       </when>
     </choose>
+    <!-- Every APIM check passed; the rate limit (on-error) may still refuse. -->
+    <set-variable name="authzAllow" value="@((bool)context.Variables[&quot;isUser&quot;] ? &quot;group-grant&quot; : &quot;app-role&quot;)" />
     <rate-limit-by-key calls="${calls_per_minute}" renewal-period="60" counter-key="@((string)context.Variables[&quot;callerId&quot;] + &quot;|&quot; + (string)context.Variables[&quot;userId&quot;])" />
     <!-- Server token: one per front token for users, one shared for apps. -->
     <set-variable name="serverTokenKey" value="@((bool)context.Variables[&quot;isUser&quot;] ? &quot;mcp-obo-&quot; + ((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;uti&quot;, (string)context.Variables[&quot;correlationId&quot;]) : &quot;mcp-app&quot;)" />
@@ -115,6 +131,8 @@
         </send-request>
         <choose>
           <when condition="@(context.Variables[&quot;tokenResponse&quot;] == null || ((IResponse)context.Variables[&quot;tokenResponse&quot;]).StatusCode &gt;= 500)">
+            <set-variable name="edgeError" value="exchange-unavailable|502" />
+            <include-fragment fragment-id="${edge_event_fragment}" />
             <return-response>
               <set-status code="502" reason="Bad Gateway" />
               <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -123,6 +141,8 @@
             </return-response>
           </when>
           <when condition="@(((IResponse)context.Variables[&quot;tokenResponse&quot;]).StatusCode != 200)">
+            <set-variable name="edgeDeny" value="exchange-refused|403" />
+            <include-fragment fragment-id="${edge_event_fragment}" />
             <return-response>
               <set-status code="403" reason="Forbidden" />
               <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -189,9 +209,13 @@
       </when>
     </choose>
 %{ endif ~}
+    <set-variable name="edgePhase" value="outbound" />
+    <include-fragment fragment-id="${edge_event_fragment}" />
   </outbound>
   <on-error>
     <base />
+    <set-variable name="edgePhase" value="error" />
+    <include-fragment fragment-id="${edge_event_fragment}" />
     <set-header name="x-correlation-id" exists-action="override">
       <value>@(context.Variables.ContainsKey("correlationId") ? (string)context.Variables["correlationId"] : context.RequestId.ToString())</value>
     </set-header>

@@ -2,6 +2,7 @@
 mock_provider "azurerm" {
   mock_data "azurerm_api_management" {
     defaults = {
+      id          = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-aiplat-dev-eus/providers/Microsoft.ApiManagement/service/apim-aiplat-dev-eus"
       gateway_url = "https://apim-aiplat-dev-eus.azure-api.net"
       identity    = [{ type = "SystemAssigned", principal_id = "00000000-0000-0000-0000-0000000000b1", tenant_id = "00000000-0000-0000-0000-000000000002", identity_ids = [] }]
     }
@@ -194,4 +195,17 @@ run "a_gatewayed_server_needs_a_gateway" {
   }
 
   expect_failures = [check.gatewayed_servers_have_a_gateway]
+}
+
+run "edge_events_on_both_apis" {
+  command = plan
+
+  assert {
+    condition = (
+      module.apim_logging.fragment_id == "aiplat-edge-event" &&
+      module.apim_logging.logger_names == { llm = "llm-audit", mcp = "mcp-audit" } &&
+      endswith(azurerm_role_assignment.apim_audit_mcp.scope, "/eventhubs/evh-mcp-exchanges")
+    )
+    error_message = "APIM sends edge events to both audit hubs with its identity."
+  }
 }

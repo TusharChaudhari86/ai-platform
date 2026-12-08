@@ -13,16 +13,21 @@
      and send the call to mcp-gateway, which records it, checks it again and
      calls Azure OpenAI with its own identity. Without one: call Azure OpenAI
      with APIM's own identity. Never the caller's token.
-  6. audit record to the LLM audit event hub
+  6. edge event (logging plan L4) at every exit: before each return-response,
+     end of outbound (with token usage), on-error
 -->
 <policies>
   <inbound>
     <base />
+    <set-variable name="edgeApi" value="llm" />
     <choose>
       <when condition="@(&quot;{{${kill_switch_global}}}&quot;.Equals(&quot;true&quot;, StringComparison.OrdinalIgnoreCase))">
+        <set-variable name="edgeDeny" value="killswitch-global|503" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="503" reason="Service Unavailable" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@(context.RequestId.ToString())</value></set-header>
           <set-body>{"error":"The AI platform is switched off."}</set-body>
         </return-response>
       </when>
@@ -40,16 +45,22 @@
     <set-variable name="isUser" value="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.ContainsKey(&quot;scp&quot;))" />
     <choose>
       <when condition="@{ var jwt = (Jwt)context.Variables[&quot;jwt&quot;]; var scp = jwt.Claims.GetValueOrDefault(&quot;scp&quot;, &quot;&quot;).Split(' '); var roles = jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(','); return !(scp.Contains(&quot;llm.invoke&quot;) || roles.Any(r =&gt; r.StartsWith(&quot;LLM.Invoke.&quot;))); }">
+        <set-variable name="edgeDeny" value="scope-or-role|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@(context.RequestId.ToString())</value></set-header>
           <set-body>{"error":"The token does not grant llm.invoke or an LLM.Invoke role for a model."}</set-body>
         </return-response>
       </when>
       <when condition="@(&quot;{{${kill_switch_blocklist}}}&quot;.Split(',').Select(v =&gt; v.Trim()).Contains((string)context.Variables[&quot;callerId&quot;]))">
+        <set-variable name="edgeDeny" value="blocklist|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@(context.RequestId.ToString())</value></set-header>
           <set-body>{"error":"This caller is blocked on the AI platform."}</set-body>
         </return-response>
       </when>
@@ -63,9 +74,12 @@
     }" />
     <choose>
       <when condition="@(((Jwt)context.Variables[&quot;jwt&quot;]).Claims.ContainsKey(&quot;scp&quot;) &amp;&amp; ((Jwt)context.Variables[&quot;jwt&quot;]).Claims.ContainsKey(&quot;_claim_names&quot;))">
+        <set-variable name="edgeDeny" value="group-overage|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@(context.RequestId.ToString())</value></set-header>
           <set-body>{"error":"Your account is in too many groups for the token to list them; ask the platform team."}</set-body>
         </return-response>
       </when>
@@ -78,9 +92,12 @@
         var groups = jwt.Claims.ContainsKey(&quot;groups&quot;) ? jwt.Claims[&quot;groups&quot;] : new string[0];
         return !groups.Any(g =&gt; grants.Contains(&quot;;&quot; + model + &quot;|&quot; + g + &quot;;&quot;));
       }">
+        <set-variable name="edgeDeny" value="group-grant|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@(context.RequestId.ToString())</value></set-header>
           <set-body>@(new JObject(new JProperty("error", "You have no access to model '" + (string)context.Variables["model"] + "'. Request the access group that grants it.")).ToString(Newtonsoft.Json.Formatting.None))</set-body>
         </return-response>
       </when>
@@ -91,13 +108,20 @@
         if (!System.Text.RegularExpressions.Regex.IsMatch(model, &quot;^[A-Za-z0-9._-]{1,64}$&quot;)) { return true; }
         return !jwt.Claims.GetValueOrDefault(&quot;roles&quot;, &quot;&quot;).Split(',').Contains(&quot;LLM.Invoke.&quot; + model);
       }">
+        <set-variable name="edgeDeny" value="app-role|403" />
+        <include-fragment fragment-id="${edge_event_fragment}" />
         <return-response>
           <set-status code="403" reason="Forbidden" />
           <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+          <set-header name="x-correlation-id" exists-action="override"><value>@(context.RequestId.ToString())</value></set-header>
           <set-body>@(new JObject(new JProperty("error", "This application has no access to model '" + (string)context.Variables["model"] + "'. Its onboarding manifest must list it."), new JProperty("needs", "LLM.Invoke." + (string)context.Variables["model"])).ToString(Newtonsoft.Json.Formatting.None))</set-body>
         </return-response>
       </when>
     </choose>
+    <!-- Every APIM check passed: which rule granted it, and whether the answer
+         streams (a streamed answer carries no usage block). -->
+    <set-variable name="authzAllow" value="@((bool)context.Variables[&quot;isUser&quot;] ? &quot;group-grant&quot; : &quot;app-role&quot;)" />
+    <set-variable name="isStream" value="@{ try { return (bool?)context.Request.Body.As&lt;JObject&gt;(preserveContent: true)[&quot;stream&quot;] ?? false; } catch { return false; } }" />
     <!-- Never let a caller store a completion on the shared account: stored
          completions would be readable by every caller of the platform. -->
     <choose>
@@ -109,7 +133,7 @@
         }</set-body>
       </when>
     </choose>
-    <azure-openai-token-limit counter-key="@((string)context.Variables[&quot;callerId&quot;])" tokens-per-minute="${tokens_per_minute}" estimate-prompt-tokens="false" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+    <azure-openai-token-limit counter-key="@((string)context.Variables[&quot;callerId&quot;])" tokens-per-minute="${tokens_per_minute}" estimate-prompt-tokens="false" remaining-tokens-header-name="x-ratelimit-remaining-tokens" remaining-tokens-variable-name="remainingTokens" />
 %{ if via_gateway ~}
     <!-- Server token: one per front token for users, one shared for apps. -->
     <set-variable name="serverTokenKey" value="@((bool)context.Variables[&quot;isUser&quot;] ? &quot;llm-obo-&quot; + ((Jwt)context.Variables[&quot;jwt&quot;]).Claims.GetValueOrDefault(&quot;uti&quot;, (string)context.Variables[&quot;correlationId&quot;]) : &quot;llm-app&quot;)" />
@@ -142,6 +166,8 @@
         </send-request>
         <choose>
           <when condition="@(context.Variables[&quot;tokenResponse&quot;] == null || ((IResponse)context.Variables[&quot;tokenResponse&quot;]).StatusCode &gt;= 500)">
+            <set-variable name="edgeError" value="exchange-unavailable|502" />
+            <include-fragment fragment-id="${edge_event_fragment}" />
             <return-response>
               <set-status code="502" reason="Bad Gateway" />
               <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -150,6 +176,8 @@
             </return-response>
           </when>
           <when condition="@(((IResponse)context.Variables[&quot;tokenResponse&quot;]).StatusCode != 200)">
+            <set-variable name="edgeDeny" value="exchange-refused|403" />
+            <include-fragment fragment-id="${edge_event_fragment}" />
             <return-response>
               <set-status code="403" reason="Forbidden" />
               <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
@@ -214,33 +242,15 @@
     </choose>
 %{ endif ~}
 %{ endif ~}
-    <log-to-eventhub logger-id="${logger_id}">@{
-      JToken usage = null;
-      try { usage = context.Response.Body.As&lt;JObject&gt;(preserveContent: true)["usage"]; } catch { }
-      return new JObject(
-        new JProperty("time", DateTime.UtcNow.ToString("o")),
-        new JProperty("requestId", context.RequestId.ToString()),
-        new JProperty("callerId", (string)context.Variables["callerId"]),
-        new JProperty("userId", (string)context.Variables["userId"]),
-        new JProperty("method", context.Request.Method),
-        new JProperty("path", context.Request.Url.Path),
-        new JProperty("status", context.Response.StatusCode),
-        new JProperty("usage", usage)
-      ).ToString(Newtonsoft.Json.Formatting.None);
-    }</log-to-eventhub>
+    <set-variable name="edgePhase" value="outbound" />
+    <include-fragment fragment-id="${edge_event_fragment}" />
   </outbound>
   <on-error>
     <base />
-    <log-to-eventhub logger-id="${logger_id}">@{
-      return new JObject(
-        new JProperty("time", DateTime.UtcNow.ToString("o")),
-        new JProperty("requestId", context.RequestId.ToString()),
-        new JProperty("callerId", context.Variables.GetValueOrDefault&lt;string&gt;("callerId", "unknown")),
-        new JProperty("method", context.Request.Method),
-        new JProperty("path", context.Request.Url.Path),
-        new JProperty("status", context.Response.StatusCode),
-        new JProperty("error", context.LastError.Message)
-      ).ToString(Newtonsoft.Json.Formatting.None);
-    }</log-to-eventhub>
+    <set-variable name="edgePhase" value="error" />
+    <include-fragment fragment-id="${edge_event_fragment}" />
+    <set-header name="x-correlation-id" exists-action="override">
+      <value>@(context.RequestId.ToString())</value>
+    </set-header>
   </on-error>
 </policies>

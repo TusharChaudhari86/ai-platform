@@ -2,19 +2,6 @@
 # and either sends the call to mcp-gateway with a server token (gateway set) or
 # calls Azure OpenAI with its own identity.
 
-# Audit logger to the event hub, with APIM's own identity (no connection string).
-resource "azurerm_api_management_logger" "llm_audit" {
-  name                = "llm-audit"
-  api_management_name = var.api_management_name
-  resource_group_name = var.resource_group_name
-  buffered            = true
-
-  eventhub {
-    name         = var.event_hub_name
-    endpoint_uri = "${var.event_hubs_namespace_name}.servicebus.windows.net"
-  }
-}
-
 resource "azurerm_api_management_backend" "openai" {
   name                = "openai"
   api_management_name = var.api_management_name
@@ -92,7 +79,7 @@ resource "azurerm_api_management_api_policy" "llm" {
     audience_uri          = var.audience_uri
     tokens_per_minute     = var.tokens_per_minute
     backend_id            = azurerm_api_management_backend.openai.name
-    logger_id             = azurerm_api_management_logger.llm_audit.name
+    edge_event_fragment   = var.edge_event_fragment
     kill_switch_global    = var.kill_switch.global
     kill_switch_blocklist = var.kill_switch.blocklist
     model_grants          = local.model_grants

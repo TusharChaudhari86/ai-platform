@@ -5,7 +5,7 @@ The LLM API on APIM (plan D1): Entra token in, Azure OpenAI called with APIM's o
 ## What it guarantees
 
 - Policy order: kill switch, token, permission (`llm.invoke`, or any `LLM.Invoke.<model>` role), block list, the requested model (users: an access group that grants it; apps: the role `LLM.Invoke.<model>`, plan D25), per-caller token limit, managed identity to the backend, audit.
-- Audit records go to an event hub through a managed-identity logger; no connection string.
+- Every exit (each refusal, the end of `outbound`, `on-error`) includes the edge-event fragment of the `apim_logging` module: one event per request with authentication, authorization and token usage (logging plan L4).
 - HTTPS only, no subscription keys.
 - Only stateless inference routes are published, all `POST`: `/v1/chat/completions`, `/v1/embeddings` and the same two under `/deployments/{deployment-id}/`. APIM calls the backend with one identity shared by every caller, so stateful routes (files, batches, assistants, threads, vector stores, responses) are not exposed, and `store` is forced to `false` on chat completions.
 

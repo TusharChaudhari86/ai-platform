@@ -9,6 +9,7 @@ One APIM API per MCP server (plan D14), each routed to mcp-gateway.
 - The caller's front token ends at APIM. APIM exchanges it at Entra for a **server token** for the mcp-gateway API: on-behalf-of for user tokens, client credentials as the platform API for app tokens (on-behalf-of works only for user tokens).
 - No secret: APIM signs the exchange with its user-assigned managed identity, which the platform API trusts as a federated credential.
 - Fails closed: Entra unreachable gives 502; exchange refused gives 403 with Entra's error code only. Nothing is forwarded without a server token.
+- Every exit (each refusal, the end of `outbound`, `on-error`) includes the edge-event fragment of the `apim_logging` module: one event per request to `evh-mcp-exchanges` (logging plan L4).
 - Server tokens are cached for at most 5 minutes (per front token for users, one for apps).
 - mcp-gateway receives `Authorization` (server token), `x-client-app` (calling app), `x-correlation-id` (APIM's request ID, also returned to the caller) and `x-aiplat-mcp-server`. Caller-supplied `x-aiplat-caller-id`, `x-aiplat-user-id` and `x-token-*` headers are removed.
 - Responses are streamed (`buffer-response="false"`), with a 240-second timeout.

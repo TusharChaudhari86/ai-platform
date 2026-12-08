@@ -110,3 +110,8 @@ variable "token_trace" {
   type        = bool
   default     = false
 }
+
+variable "edge_event_fragment" {
+  description = "Policy fragment that sends the edge event (apim_logging module), included at every exit."
+  type        = string
+}
