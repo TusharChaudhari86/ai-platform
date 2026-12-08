@@ -100,6 +100,7 @@ def test_two_step_approval_needs_another_operator(tmp_path: Path) -> None:
         env.service.approve(fingerprint)
     env.operator = OTHER
     env.service.approve(fingerprint)
+    env.operator = OWNER
     env.service.apply(fingerprint, False)
     assert env.sent[0]["data"]["approver_oid"] == OTHER
 
@@ -177,3 +178,13 @@ def test_event_hub_sender_posts_and_raises_on_refusal() -> None:
     assert seen[0].headers["authorization"] == "Bearer tok"
     with pytest.raises(RuntimeError, match="401"):
         send({"id": "2"})
+
+
+def test_the_approver_cannot_be_the_operator_who_applies(tmp_path: Path) -> None:
+    env = Env(tmp_path, {**platform_dict(), "approvals": {"require_distinct_approver": True}})
+    fingerprint = env.service.plan().fingerprint
+    env.service.request_approval(fingerprint)
+    env.operator = OTHER
+    env.service.approve(fingerprint)
+    with pytest.raises(ApprovalError, match="approved it"):
+        env.service.apply(fingerprint, False)

@@ -7,7 +7,7 @@ import pytest
 
 from admin_ui import desired as d
 from admin_ui.config import AccessConfig, ConfigError, PlatformConfig
-from admin_ui.engine import ApplyError, Change, Ctx, apply, plan
+from admin_ui.engine import ApplyError, Change, Ctx, apply, fingerprint, plan
 from admin_ui.inputs import TfInputs
 from admin_ui.reconcile import PHASES
 from tests.factories import OWNER, access_dict, platform_dict, reconciler_dict
@@ -183,3 +183,19 @@ def test_an_app_with_its_own_registration_must_exist(world: World) -> None:
     world.edit(bring_own)
     with pytest.raises(ConfigError, match="no application registration"):
         world.plan()
+
+
+def test_the_fingerprint_binds_the_payload_not_only_the_targets() -> None:
+    one = Change("apim_policy", "apis/llm/policies/policy", "update", "policy", digest="a" * 64)
+    two = Change("apim_policy", "apis/llm/policies/policy", "update", "policy", digest="b" * 64)
+    assert one.view() == two.view()
+    assert fingerprint([one]) != fingerprint([two]) and len(fingerprint([one])) == 64
+
+
+def test_policy_and_body_changes_carry_a_digest_of_their_content(world: World) -> None:
+    world.apply()
+    world.edit(lambda data: data["models"]["gpt-5-mini"].update(groups=["MCP"]))
+    changes = world.plan()
+    policy = next(c for c in changes if c.target == "apis/llm/policies/policy")
+    group = next(c for c in changes if c.kind == "group" and c.action == "update")
+    assert len(policy.digest) == 64 and len(group.digest) == 64

@@ -35,6 +35,7 @@ class Change:
     run: Callable[[], Obj | None] = field(default=lambda: None, compare=False, repr=False)
     undo: Callable[[Obj | None], None] | None = field(default=None, compare=False, repr=False)
     record: str | None = None  # key under which the created object's IDs are kept for later phases
+    digest: str = ""  # SHA-256 of what will be written, so the fingerprint binds content, not just targets
 
     def view(self) -> dict[str, str]:
         return {"kind": self.kind, "target": self.target, "action": self.action, "detail": self.detail}
@@ -86,8 +87,13 @@ class ApplyError(RuntimeError):
         self.failed = failed
 
 
+def payload_digest(payload: Any) -> str:
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+
+
 def fingerprint(changes: list[Change]) -> str:
-    return hashlib.sha256(json.dumps([c.view() for c in changes], sort_keys=True).encode()).hexdigest()[:16]
+    """Full SHA-256 over every change and the digest of its content: an approval binds exactly this."""
+    return payload_digest([{**c.view(), "digest": c.digest} for c in changes])
 
 
 def plan(ctx: Ctx, phases: Sequence[Phase]) -> Plan:

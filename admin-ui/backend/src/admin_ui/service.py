@@ -106,8 +106,11 @@ class Service:
         path = self.workspace.request(fingerprint)
         record = json.loads(path.read_text()) if path.is_file() else {}
         approver = record.get("approved_by")
-        if self.platform().approvals.require_distinct_approver and not approver:
-            raise ApprovalError("This plan needs an approval by another operator before it can be applied.")
+        if self.platform().approvals.require_distinct_approver:
+            if not approver:
+                raise ApprovalError("This plan needs an approval by another operator before it can be applied.")
+            if approver == self.operator_oid():
+                raise ApprovalError("You approved it; another operator must apply it, or the one who asked.")
         return approver if isinstance(approver, str) else None
 
     def apply(self, fingerprint: str, confirm_deletes: bool) -> list[engine.Change]:

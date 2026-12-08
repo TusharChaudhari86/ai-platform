@@ -10,7 +10,7 @@ from functools import partial
 
 from admin_ui import desired as d
 from admin_ui.config import AccessConfig
-from admin_ui.engine import Change, Ctx, differences
+from admin_ui.engine import Change, Ctx, differences, payload_digest
 from admin_ui.ports import Obj
 from admin_ui.render import FRAGMENT, edge_fragment, llm_policy, mcp_policy, model_grants, policy_digest
 
@@ -41,6 +41,7 @@ def _put(ctx: Ctx, kind: str, path: str, body: Obj, live: Obj | None, create_onl
                 "",
                 run=lambda: apim.put(path, body),
                 undo=lambda _obj: apim.delete(path),
+                digest=payload_digest(body),
             )
         ]
     if create_only:
@@ -48,7 +49,16 @@ def _put(ctx: Ctx, kind: str, path: str, body: Obj, live: Obj | None, create_onl
     changed = differences(body, live.get("properties") or {})
     if not changed:
         return []
-    return [Change(kind, path, "update", "fields " + ", ".join(changed), run=lambda: apim.put(path, body))]
+    return [
+        Change(
+            kind,
+            path,
+            "update",
+            "fields " + ", ".join(changed),
+            run=lambda: apim.put(path, body),
+            digest=payload_digest(body),
+        )
+    ]
 
 
 def _live(ctx: Ctx, collection: str) -> dict[str, Obj]:
@@ -80,6 +90,7 @@ def base(ctx: Ctx) -> list[Change]:
                 "create" if live_xml is None else "update",
                 "edge-event fragment",
                 run=lambda: apim.put_policy(path, xml),
+                digest=stamped_digest(xml) or "",
             )
         )
     return changes
@@ -135,6 +146,7 @@ def policies(ctx: Ctx) -> list[Change]:
                 "create" if live_xml is None else "update",
                 "policy from the fixed template",
                 run=partial(apim.put_policy, path, xml),
+                digest=stamped_digest(xml) or "",
             )
         )
     return changes

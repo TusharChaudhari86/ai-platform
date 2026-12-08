@@ -5,7 +5,7 @@ from functools import partial
 
 from admin_ui import desired as d
 from admin_ui.config import ConfigError
-from admin_ui.engine import Change, Ctx, differences, is_new
+from admin_ui.engine import Change, Ctx, differences, is_new, payload_digest
 from admin_ui.ports import Obj
 
 BASE_APPS = (d.PLATFORM, d.GATEWAY, d.VDI)
@@ -40,6 +40,7 @@ def _upsert_app(ctx: Ctx, key: str, unique_name: str, body: Obj, live: Obj | Non
                 run=lambda: directory.upsert_app(unique_name, body),
                 undo=lambda obj: directory.delete_app(obj["id"]) if obj else None,
                 record=key,
+                digest=payload_digest(body),
             )
         ]
     ctx.remember(key, live)
@@ -55,6 +56,7 @@ def _upsert_app(ctx: Ctx, key: str, unique_name: str, body: Obj, live: Obj | Non
             "update",
             detail + "fields " + ", ".join(changed),
             run=lambda: directory.update_app(live["id"], body),
+            digest=payload_digest(body),
         )
     ]
 
@@ -93,6 +95,7 @@ def _service_principal(ctx: Ctx, key: str, name: str, assignment_required: bool)
                 f"assignment required: {assignment_required}",
                 run=lambda: directory.upsert_sp(ctx.known(key)["appId"], body),
                 record=sp_key(key),
+                digest=payload_digest(body),
             )
         ]
     ctx.remember(sp_key(key), live)
@@ -106,6 +109,7 @@ def _service_principal(ctx: Ctx, key: str, name: str, assignment_required: bool)
             "update",
             f"assignment required: {assignment_required}",
             run=lambda: directory.upsert_sp(app_id, body),
+            digest=payload_digest(body),
         )
     ]
 
@@ -139,6 +143,7 @@ def pre_authorizations(ctx: Ctx) -> list[Change]:
                 "update",
                 f"pre-authorized clients: {clients}",
                 run=partial(_update_app_by_key, ctx, key, {"api": api}),
+                digest=payload_digest(api),
             )
         )
     return changes
@@ -160,6 +165,7 @@ def token_exchange(ctx: Ctx) -> list[Change]:
             "update" if existing else "create",
             f"trusts APIM identity {body['subject']}",
             run=lambda: directory.put_credential(ctx.known(d.PLATFORM)["id"], body, existing_id),
+            digest=payload_digest(body),
         )
     ]
 
@@ -182,6 +188,7 @@ def groups(ctx: Ctx) -> list[Change]:
                     run=partial(directory.create_group, {**body, "owners@odata.bind": owners}),
                     undo=lambda obj: directory.delete_group(obj["id"]) if obj else None,
                     record=d.group_key(key),
+                    digest=payload_digest(body),
                 )
             )
             continue
@@ -194,6 +201,7 @@ def groups(ctx: Ctx) -> list[Change]:
                     "update",
                     "description",
                     run=partial(directory.update_group, current["id"], {"description": body["description"]}),
+                    digest=payload_digest(body["description"]),
                 )
             )
     return changes
