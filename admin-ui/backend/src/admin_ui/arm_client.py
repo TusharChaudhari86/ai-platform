@@ -24,7 +24,13 @@ class ArmApim:
         return found
 
     def list(self, collection: str) -> list[Obj]:
-        return self.rest.get_all(self._url(collection), params=VERSION)
+        """Items of a collection; empty when its parent (for example a planned API) does not exist yet."""
+        try:
+            return self.rest.get_all(self._url(collection), params=VERSION)
+        except RestError as error:
+            if error.status == 404:
+                return []
+            raise
 
     def put(self, path: str, properties: Obj) -> Obj:
         response = self.rest.request("PUT", self._url(path), {"properties": properties}, params=VERSION)

@@ -132,3 +132,9 @@ def test_apim_policies_are_read_and_written_as_raw_xml() -> None:
 def test_apim_client_only_takes_an_apim_resource_id() -> None:
     with pytest.raises(ValueError):
         ArmApim("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/x")
+
+
+def test_listing_under_an_api_that_does_not_exist_yet_is_empty() -> None:
+    body = {"error": {"code": "ResourceNotFound", "message": "Api not found."}}
+    apim = ArmApim(APIM_ID, rest("https://management.azure.com", lambda _r: httpx.Response(404, json=body), []))
+    assert apim.list("apis/llm/operations") == []
