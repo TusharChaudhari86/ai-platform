@@ -103,8 +103,13 @@ def chat(model: str, text: str, max_tokens: int = 200) -> dict[str, Any]:
     return {"model": model, "messages": [{"role": "user", "content": text}], "max_completion_tokens": max_tokens}
 
 
+def as_json(value: Any) -> dict[str, Any]:
+    """Dynamic columns come back from the CLI as JSON text."""
+    return json.loads(value) if isinstance(value, str) and value else (value or {})
+
+
 def positive(column: str):
-    return lambda row: (row.get(column) or 0) > 0
+    return lambda row: float(row.get(column) or 0) > 0
 
 
 def drive(env: str, skip_slow: bool) -> tuple[list[Expect], float]:
@@ -138,7 +143,7 @@ def drive(env: str, skip_slow: bool) -> tuple[list[Expect], float]:
                        gateway={"Outcome": "allow", "Tool": "whoami", "ToolClass": "read"}, evidence_complete=True),
                 "ai/mcp/platform-tools/mcp", mcp("tools/call", name="whoami", arguments={}), token, MCP_ACCEPT)
     http.expect(Expect("mcp secret in arguments refused by policy", 403, {"AuthzDecision": "allow"},
-                       gateway={"Outcome": "deny", "DenyStep": "policy", "PolicyFindings": lambda r: (r.get("PolicyFindings") or {}).get("secret") == 1},
+                       gateway={"Outcome": "deny", "DenyStep": "policy", "PolicyFindings": lambda r: str(as_json(r.get("PolicyFindings")).get("secret")) == "1"},
                        evidence_complete=True),
                 "ai/mcp/platform-tools/mcp", mcp("tools/call", name="search_runbooks", arguments={"query": "AKIAABCDEFGHIJKLMNOP"}), token, MCP_ACCEPT)
     http.expect(Expect("mcp echo stand-in (no gateway)", 200, {"Server": "echo", "AuthzDecision": "allow"}),
@@ -192,15 +197,18 @@ def kill_switch_call(http: Http, gateway_url: str, token: str) -> str | None:
 
 
 def access_change(env: str) -> None:
+    """Add then remove you in a group you are not in; if you are in all of them, only a no-op add (never removes real access)."""
     groups = tf_output(env, "identity", "res_groups")
     me = json.loads(sh("az", "ad", "signed-in-user", "show", "--query", "{id:id,upn:userPrincipalName}", "-o", "json"))
     for key, group in sorted(groups.items()):
         member = json.loads(sh("az", "ad", "group", "member", "check", "--group", group["object_id"], "--member-id", me["id"], "-o", "json"))["value"]
         if not member:
             for extra in ([], ["--remove"]):
-                subprocess.run([sys.executable, str(GRANT), env, me["upn"], key, "--reason", "E2E-logging-test", *extra], check=True)
+                subprocess.run(["uv", "run", "--quiet", "--script", str(GRANT), env, me["upn"], key, "--reason", "E2E-logging-test", *extra], check=True)
             return
-    print("  skipped: you are a member of every access group, and removing you would change your real access")
+    key = sorted(groups)[0]
+    print(f"  you are in every access group: a no-op add to {key} (logged with result no-op)")
+    subprocess.run(["uv", "run", "--quiet", "--script", str(GRANT), env, me["upn"], key, "--reason", "E2E-logging-test"], check=True)
 
 
 def query(workspace: str, kql: str) -> list[dict[str, Any]]:
@@ -260,7 +268,12 @@ def verify(workspace: str, results: list[Expect], started: float) -> bool:
         print(f"  {'PASS' if not problems else 'FAIL'} {e.name}" + ("" if not problems else ": " + "; ".join(problems)))
 
     changes = query(workspace, "AiplatAccessChanges() | where TimeGenerated > ago(2h) and Reason == 'E2E-logging-test' | project Action, Target, Result")
-    print(f"  {'PASS' if len(changes) >= 2 else 'WAIT'} access changes logged: {[(c['Action'], c['Target']) for c in changes]}")
+    deadline = time.time() + 10 * 60
+    while not changes and time.time() < deadline:
+        time.sleep(30)
+        changes = query(workspace, "AiplatAccessChanges() | where TimeGenerated > ago(2h) and Reason == 'E2E-logging-test' | project Action, Target, Result")
+    print(f"  {'PASS' if changes else 'FAIL'} access changes logged: {[(c['Action'], c['Target'], c['Result']) for c in changes]}")
+    passed &= bool(changes)
     leak = query(workspace, "union AiplatEdge_CL, AiplatGateway_CL, AiplatEvidence_CL | where TimeGenerated > ago(2h) | where tostring(pack_all()) has 'AKIAABCDEFGHIJKLMNOP' or tostring(pack_all()) has 'logging ok' | count")
     no_leak = int(leak[0]["Count"]) == 0
     print(f"  {'PASS' if no_leak else 'FAIL'} no prompt, answer or secret text in any table")
@@ -275,6 +288,7 @@ def main() -> int:
     parser.add_argument("--skip-slow", action="store_true", help="skip rate limit, token limit and kill switch")
     args = parser.parse_args()
     workspace = sh("az", "monitor", "log-analytics", "workspace", "show", "-g", "rg-aiplat-shared-nonprod-eus", "-n", "log-aiplat-nonprod-eus", "--query", "customerId", "-o", "tsv")
+    sys.stdout.reconfigure(line_buffering=True)
     results, started = drive(args.env, args.skip_slow)
     ok = verify(workspace, results, started)
     print("RESULT:", "PASS" if ok else "FAIL")
