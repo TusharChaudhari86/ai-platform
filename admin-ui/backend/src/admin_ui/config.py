@@ -148,7 +148,6 @@ class AccessConfig(Strict):
     mcp_servers: dict[Name, McpServer] = {}
     models: dict[Name, Model] = {}
     apps: dict[AppKey, App] = {}
-    retired_roles: list[Annotated[str, StringConstraints(pattern=r"^(LLM|MCP)\.Invoke\.[A-Za-z0-9._-]{1,64}$")]] = []
 
 
 def check_references(access: AccessConfig, platform: PlatformConfig, deployments: frozenset[str]) -> None:

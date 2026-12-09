@@ -70,7 +70,7 @@ def test_apply_builds_everything_and_a_second_plan_is_empty(world: World) -> Non
     platform = directory.find_app("aiplat-platform-api-dev")
     assert platform is not None
     roles = {r["value"]: r["isEnabled"] for r in platform["appRoles"]}
-    assert roles["MCP.Invoke.echo"] and roles["LLM.Invoke.gpt-5-mini"] and not roles["LLM.Invoke.All"]
+    assert roles == {"LLM.Invoke.gpt-5-mini": True, "MCP.Invoke.echo": True, "MCP.Invoke.platform-tools": True}
     assert {g["displayName"] for g in directory.groups.values()} == {
         "RES-AIPLAT-DEV-LLM",
         "RES-AIPLAT-DEV-MCP",

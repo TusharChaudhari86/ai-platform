@@ -52,7 +52,6 @@ def access_dict() -> dict[str, Any]:
                 "sso_redirect_uris": ["http://localhost:8400/", "http://localhost:8500/auth/callback"],
             },
         },
-        "retired_roles": ["LLM.Invoke.All", "MCP.Invoke.All"],
     }
 
 

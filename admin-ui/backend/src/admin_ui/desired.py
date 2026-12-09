@@ -52,19 +52,19 @@ def group_key(key: str) -> str:
 # --- application roles and scopes ----------------------------------------------
 
 
-def _role(uri: str, value: str, name: str, description: str, enabled: bool = True) -> Obj:
+def _role(uri: str, value: str, name: str, description: str) -> Obj:
     return {
         "id": object_id(uri, "role", value),
         "value": value,
         "displayName": name,
         "description": description,
         "allowedMemberTypes": ["Application"],
-        "isEnabled": enabled,
+        "isEnabled": True,
     }
 
 
 def platform_roles(tf: TfInputs, access: AccessConfig, live_roles: list[Obj]) -> list[Obj]:
-    """Active roles, retired roles (disabled) and roles no longer wanted (disabled first, removed later)."""
+    """Active roles, and roles no longer wanted (disabled first, removed on the next apply)."""
     uri = tf.entra_names.platform_api_uri
     active = [
         *(
@@ -76,13 +76,9 @@ def platform_roles(tf: TfInputs, access: AccessConfig, live_roles: list[Obj]) ->
             for s in sorted(access.mcp_servers)
         ),
     ]
-    retired = [
-        _role(uri, r, f"{r} (retired)", "Retired: kept disabled so its ID is never reused.", enabled=False)
-        for r in sorted(access.retired_roles)
-    ]
-    wanted = {r["value"] for r in [*active, *retired]}
+    wanted = {r["value"] for r in active}
     leaving = [{**r, "isEnabled": False} for r in live_roles if r["value"] not in wanted]
-    return [*active, *retired, *leaving]
+    return [*active, *leaving]
 
 
 def platform_scopes(tf: TfInputs) -> list[Obj]:

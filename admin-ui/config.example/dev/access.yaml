@@ -61,5 +61,3 @@ apps:
       - http://localhost:8400/
       - http://localhost:8500/auth/callback
 
-# Former catch-all roles, kept disabled so their IDs are never reused.
-retired_roles: [LLM.Invoke.All, MCP.Invoke.All]
