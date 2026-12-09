@@ -1,5 +1,9 @@
-"""The full ordered list of phases: Entra first (APIM policies need group and app IDs),
-then APIM, then removals (routes before the groups and roles they referenced)."""
+"""Phase lists.
+
+PHASES: everything, Entra then APIM then removals; for rebuilding an environment
+from scratch. LIVE_PHASES: what Plan/Apply manages day to day: Entra only. APIM
+is edited live in the portal (apim_live), so Apply must never touch it.
+"""
 
 from admin_ui import apim_phases, entra_phases
 from admin_ui.engine import Phase
@@ -10,3 +14,4 @@ PHASES: tuple[Phase, ...] = (
     *apim_phases.CLEANUP,
     *entra_phases.CLEANUP,
 )
+LIVE_PHASES: tuple[Phase, ...] = (*entra_phases.PHASES, *entra_phases.CLEANUP)

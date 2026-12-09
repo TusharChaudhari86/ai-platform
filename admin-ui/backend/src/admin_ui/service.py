@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from admin_ui import audit, engine
+from admin_ui.apim_live import ApimLive
 from admin_ui.config import (
     AccessConfig,
     ConfigError,
@@ -20,8 +22,9 @@ from admin_ui.config import (
 )
 from admin_ui.inputs import TfInputs
 from admin_ui.outputs import build_outputs, write_private_json
+from admin_ui.policy_forms import FormContext
 from admin_ui.ports import Apim, Directory
-from admin_ui.reconcile import PHASES
+from admin_ui.reconcile import LIVE_PHASES
 
 
 class ApprovalError(PermissionError):
@@ -84,7 +87,7 @@ class Service:
     # --- plan, approve, apply -------------------------------------------------------------
 
     def plan(self) -> engine.Plan:
-        return engine.plan(self._ctx(), PHASES)
+        return engine.plan(self._ctx(), LIVE_PHASES)
 
     def request_approval(self, fingerprint: str) -> dict[str, Any]:
         record = {"fingerprint": fingerprint, "requested_by": self.operator_oid(), "approved_by": None}
@@ -124,7 +127,7 @@ class Service:
             events.append(audit.access_event(context, change, result, message))
 
         try:
-            done = engine.apply(self._ctx, PHASES, fingerprint, confirm_deletes, listen)
+            done = engine.apply(self._ctx, LIVE_PHASES, fingerprint, confirm_deletes, listen)
         finally:
             if events:
                 audit.send_or_spool(events, self.sender(tf), self.workspace.state / "access-events.spool")
@@ -175,6 +178,30 @@ class Service:
             "unapplied": last is None or last.get("config_digest") != self.config_digest(),
             "last_apply": last,
         }
+
+    # --- live APIM ------------------------------------------------------------------------
+
+    def apim_live(self) -> ApimLive:
+        tf, platform = self.tf(), self.platform()
+
+        def context() -> FormContext:
+            app = self.directory().find_app(tf.entra_names.platform_api)
+            if app is None:
+                raise RuntimeError("The platform API app does not exist yet; apply the Entra config first")
+            return FormContext(tf, platform, str(app["appId"]))
+
+        def approved() -> list[str]:
+            gateway = [tf.mcp_gateway_url] if tf.mcp_gateway_url else []
+            return [*platform.approved_mcp_backends, *gateway, tf.openai_endpoint]
+
+        def record(kind: str, target: str, action: str, detail: str, result: str) -> None:
+            context_ = audit.AuditContext(tf.environment, self.operator_oid(), f"live-{uuid.uuid4().hex}")
+            verb: engine.Action = "delete" if action == "delete" else "create" if action == "create" else "update"
+            change = engine.Change(kind, target, verb, detail)
+            event = audit.access_event(context_, change, result, detail)
+            audit.send_or_spool([event], self.sender(tf), self.workspace.state / "access-events.spool")
+
+        return ApimLive(self.apim(tf), context, approved, record)
 
     def write_outputs(self) -> dict[str, Any]:
         tf = self.tf()

@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
+from admin_ui.apim_live import ApiBody, BackendBody, NamedValueBody, OperationBody, PolicyBody, PolicyScope
 from admin_ui.config import (
     APP_KEY_PATTERN,
     GROUP_KEY_PATTERN,
@@ -36,6 +37,8 @@ from admin_ui.config import (
     Model,
 )
 from admin_ui.engine import ApplyError
+from admin_ui.http import RestError
+from admin_ui.policy_guard import PolicyRejected
 from admin_ui.service import ApprovalError, Service
 
 COOKIE = "admin_session"
@@ -106,6 +109,24 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApprovalError)
     async def approval_error(_r: Request, error: ApprovalError) -> JSONResponse:
         return JSONResponse({"error": str(error)}, status_code=403)
+
+    @app.exception_handler(PolicyRejected)
+    async def policy_rejected(_r: Request, error: PolicyRejected) -> JSONResponse:
+        return JSONResponse({"error": str(error)}, status_code=400)
+
+    @app.exception_handler(ValueError)
+    async def invalid(_r: Request, error: ValueError) -> JSONResponse:
+        return JSONResponse({"error": str(error)}, status_code=400)
+
+    @app.exception_handler(LookupError)
+    async def not_found(_r: Request, error: LookupError) -> JSONResponse:
+        return JSONResponse({"error": str(error).strip("'")}, status_code=404)
+
+    @app.exception_handler(RestError)
+    async def azure_refused(_r: Request, error: RestError) -> JSONResponse:
+        # APIM and Graph validation messages are what the operator needs to fix the input.
+        status = 400 if 400 <= error.status < 500 else 502
+        return JSONResponse({"error": f"Azure refused it: {_azure_message(error.body)}"}, status_code=status)
 
     @app.exception_handler(ApplyError)
     async def apply_error(_r: Request, error: ApplyError) -> JSONResponse:
@@ -184,7 +205,113 @@ def admin_router(service: Service) -> APIRouter:
         data: dict[str, Any] = json.loads(path.read_text())
         return data
 
+    router.include_router(apim_router(service), prefix="/apim")
     return router
+
+
+def apim_router(service: Service) -> APIRouter:
+    """Live APIM: every write goes straight to APIM, validated, guarded and audited."""
+    router = APIRouter()
+    live = service.apim_live
+
+    @router.get("")
+    def overview() -> dict[str, Any]:
+        return live().overview()
+
+    @router.get("/apis/{name}")
+    def api_detail(name: str) -> dict[str, Any]:
+        return live().api_detail(name)
+
+    @router.put("/apis/{name}")
+    def put_api(name: str, body: ApiBody) -> dict[str, str]:
+        live().put_api(name, body)
+        return {"saved": name}
+
+    @router.delete("/apis/{name}")
+    def delete_api(name: str) -> dict[str, str]:
+        live().delete_api(name)
+        return {"deleted": name}
+
+    @router.put("/apis/{api}/operations/{name}")
+    def put_operation(api: str, name: str, body: OperationBody) -> dict[str, str]:
+        live().put_operation(api, name, body)
+        return {"saved": f"{api}/{name}"}
+
+    @router.delete("/apis/{api}/operations/{name}")
+    def delete_operation(api: str, name: str) -> dict[str, str]:
+        live().delete_operation(api, name)
+        return {"deleted": f"{api}/{name}"}
+
+    def scope(api: str | None, operation: str | None) -> PolicyScope:
+        try:
+            return PolicyScope(api=api, operation=operation)
+        except ValidationError as error:
+            raise HTTPException(422, _errors(error)) from error
+
+    @router.get("/policy")
+    def get_policy(api: str | None = None, operation: str | None = None) -> dict[str, Any]:
+        return live().get_policy(scope(api, operation))
+
+    @router.post("/policy/preview")
+    def preview_policy(body: PolicyBody, api: str | None = None, operation: str | None = None) -> dict[str, Any]:
+        return live().preview_policy(scope(api, operation), body)
+
+    @router.put("/policy")
+    def put_policy(body: PolicyBody, api: str | None = None, operation: str | None = None) -> dict[str, str]:
+        target = scope(api, operation)
+        live().put_policy(target, body)
+        return {"saved": target.path}
+
+    @router.delete("/policy")
+    def delete_policy(api: str | None = None, operation: str | None = None) -> dict[str, str]:
+        target = scope(api, operation)
+        live().delete_policy(target)
+        return {"deleted": target.path}
+
+    @router.get("/fragments/{name}")
+    def get_fragment(name: str) -> dict[str, Any]:
+        return {"name": name, "xml": live().get_fragment(name)}
+
+    @router.put("/fragments/{name}")
+    def put_fragment(name: str, body: PolicyBody) -> dict[str, str]:
+        live().put_fragment(name, body)
+        return {"saved": name}
+
+    @router.delete("/fragments/{name}")
+    def delete_fragment(name: str) -> dict[str, str]:
+        live().delete_fragment(name)
+        return {"deleted": name}
+
+    @router.put("/backends/{name}")
+    def put_backend(name: str, body: BackendBody) -> dict[str, str]:
+        live().put_backend(name, body)
+        return {"saved": name}
+
+    @router.delete("/backends/{name}")
+    def delete_backend(name: str) -> dict[str, str]:
+        live().delete_backend(name)
+        return {"deleted": name}
+
+    @router.put("/named-values/{name}")
+    def put_named_value(name: str, body: NamedValueBody) -> dict[str, str]:
+        live().put_named_value(name, body)
+        return {"saved": name}
+
+    @router.delete("/named-values/{name}")
+    def delete_named_value(name: str) -> dict[str, str]:
+        live().delete_named_value(name)
+        return {"deleted": name}
+
+    return router
+
+
+def _azure_message(body: str) -> str:
+    try:
+        error = json.loads(body).get("error") or {}
+    except (ValueError, AttributeError):
+        return body[:300]
+    details = "; ".join(d.get("message", "") for d in error.get("details") or [] if isinstance(d, dict))
+    return (f"{error.get('message', '')} {details}").strip()[:500] or body[:300]
 
 
 def create_app(service: Service, static_dir: Path | None = None, session: str | None = None) -> FastAPI:

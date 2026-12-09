@@ -164,3 +164,25 @@ def test_the_router_mounts_under_any_prefix(env: Env) -> None:
     assert c.get("/api/admin/config").status_code == 401
     c.cookies.set(COOKIE, SESSION)
     assert c.get("/api/admin/config").json()["environment"] == "dev"
+
+
+def test_apim_live_through_the_api(env: Env) -> None:
+    c = client(env)
+    c.post("/api/apply", json={"fingerprint": c.post("/api/plan").json()["fingerprint"]})
+    assert c.put("/api/apim/apis/orders", json={"displayName": "Orders", "path": "shop/orders"}).status_code == 200
+    assert c.get("/api/apim/apis/orders").json()["policy"]["mode"] == "custom"
+    op = {"displayName": "List", "method": "GET", "urlTemplate": "/orders"}
+    assert c.put("/api/apim/apis/orders/operations/list", json=op).status_code == 200
+    form = {"form": {"template": "custom", "custom": {"auth": "none", "rate_limit": {"calls": 3, "period": 60}}}}
+    preview = c.post("/api/apim/policy/preview", params={"api": "orders"}, json=form).json()
+    assert 'calls="3"' in preview["proposed"]
+    assert c.put("/api/apim/policy", params={"api": "orders"}, json=form).status_code == 200
+    evil = {"xml": '<policies><inbound><set-backend-service base-url="https://evil.example" /></inbound></policies>'}
+    refused = c.put("/api/apim/policy", params={"api": "orders"}, json=evil)
+    assert refused.status_code == 400 and "evil.example" in refused.json()["error"]
+    assert c.get("/api/apim").json()["apis"][0]["name"] == "orders"
+    assert c.get("/api/apim/apis/nope").status_code == 404
+    assert c.put("/api/apim/backends/x", json={"url": "http://169.254.169.254/"}).status_code == 400
+    wrong = {"form": {"template": "llm", "llm": {"model_groups": {}, "tokens_per_minute": 1}}}
+    assert c.put("/api/apim/policy", json=wrong).status_code == 400
+    assert c.delete("/api/apim/apis/orders").status_code == 200

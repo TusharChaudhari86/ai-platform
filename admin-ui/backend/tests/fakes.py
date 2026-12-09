@@ -227,7 +227,7 @@ class FakeApim:
         self.calls.append(f"delete {path}")
         for p in [p for p in self.objects if p == path or p.startswith(f"{path}/")]:
             del self.objects[p]
-        for p in [p for p in self.policy_xml if p.startswith(f"{path}/")]:
+        for p in [p for p in self.policy_xml if p == path or p.startswith(f"{path}/")]:
             del self.policy_xml[p]
 
     def get_policy(self, path: str) -> str | None:
@@ -244,3 +244,5 @@ class FakeApim:
         if api.startswith("apis/") and path not in self.policy_xml and self.list(f"{api}/operations"):
             raise AssertionError(f"{api} got operations before its policy")
         self.policy_xml[path] = xml
+        if path.startswith("policyFragments/"):
+            self.objects[path] = {"name": path.split("/", 1)[1], "properties": {"format": "rawxml"}}

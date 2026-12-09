@@ -118,7 +118,7 @@ def test_outputs_need_an_applied_environment(env: Env) -> None:
 
 
 def test_a_failed_apply_still_sends_its_events(env: Env) -> None:
-    env.apim.fail_on_path = "apis/llm/policies/policy"
+    env.directory.fail_on = "create_group"  # Apply manages Entra only; APIM is edited live
     with pytest.raises(ApplyError):
         env.service.apply(env.service.plan().fingerprint, False)
     assert any(e["data"]["result"] == "failure" for e in env.sent)
@@ -188,3 +188,19 @@ def test_the_approver_cannot_be_the_operator_who_applies(tmp_path: Path) -> None
     env.service.approve(fingerprint)
     with pytest.raises(ApprovalError, match="approved it"):
         env.service.apply(fingerprint, False)
+
+
+def test_apply_never_touches_apim(env: Env) -> None:
+    env.service.apply(env.service.plan().fingerprint, False)
+    assert env.apim.calls == []
+
+
+def test_live_apim_edits_are_audited(env: Env) -> None:
+    from admin_ui.apim_live import ApiBody
+
+    env.service.apply(env.service.plan().fingerprint, False)
+    sent = len(env.sent)
+    env.service.apim_live().put_api("orders", ApiBody(displayName="Orders", path="shop/orders"))
+    kinds = [e["data"]["target_type"] for e in env.sent[sent:]]
+    assert kinds == ["apim_route", "apim_policy"]
+    assert env.sent[-1]["source"] == "/aiplat/dev/admin-ui" and env.sent[-1]["data"]["request_id"].startswith("live-")
