@@ -193,3 +193,10 @@ def test_removing_an_owner_clears_the_enterprise_app_too(world: World) -> None:
     assert world.directory.owners("servicePrincipals", sp["id"]) == {OWNER}
     with pytest.raises(ValueError, match="at least one owner"):
         world.live.remove_owner(created["id"], OWNER)
+
+
+def test_permission_options_list_what_apps_may_ask_for(world: World) -> None:
+    options = world.live.permission_options()
+    assert "llm.invoke" in options["platform"]["Scope"]
+    assert "User.Read" in options["graph"]["Scope"] and options["graph"]["Role"] == []
+    assert all(value.startswith(("LLM.", "MCP.")) for value in options["platform"]["Role"])

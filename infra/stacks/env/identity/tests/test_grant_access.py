@@ -157,8 +157,8 @@ def test_groups_come_from_the_reconcilers_outputs_file(tmp_path: Path) -> None:
     assert ga.load_groups("dev", state_dir=tmp_path) == groups
 
 
-def test_missing_outputs_file_says_to_apply_the_admin_ui_first(tmp_path: Path) -> None:
-    with pytest.raises(ga.AccessError, match="admin UI"):
+def test_missing_outputs_file_says_to_refresh_outputs_first(tmp_path: Path) -> None:
+    with pytest.raises(ga.AccessError, match="refresh outputs"):
         ga.load_groups("dev", state_dir=tmp_path)
 
 

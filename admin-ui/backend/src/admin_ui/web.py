@@ -364,6 +364,10 @@ def entra_router(service: Service) -> APIRouter:
     def create_app(body: CreateApp) -> Any:
         return live().create_app(body)
 
+    @router.get("/permission-options")
+    def permission_options() -> dict[str, dict[str, list[str]]]:
+        return live().permission_options()
+
     @router.get("/apps/{oid}")
     def app(oid: Oid) -> dict[str, Any]:
         return live().app(oid)

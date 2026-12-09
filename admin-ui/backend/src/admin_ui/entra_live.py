@@ -213,6 +213,26 @@ class EntraLive:
             key=lambda a: (a["kind"] != "platform", a["displayName"]),
         )
 
+    def permission_options(self) -> dict[str, dict[str, list[str]]]:
+        """What an app may ask for: enabled scopes and app-assignable roles of each known API."""
+        options: dict[str, dict[str, list[str]]] = {}
+        for api in ("platform", "gateway", "graph"):
+            try:
+                resource = self._resource(api)
+            except LookupError:
+                continue
+            scopes = (resource.get("api") or {}).get("oauth2PermissionScopes") or []
+            roles = resource.get("appRoles") or []
+            options[api] = {
+                "Scope": sorted(s["value"] for s in scopes if s.get("isEnabled", True)),
+                "Role": sorted(
+                    r["value"]
+                    for r in roles
+                    if r.get("isEnabled", True) and "Application" in (r.get("allowedMemberTypes") or [])
+                ),
+            }
+        return options
+
     def _permissions(self, app: Obj) -> list[dict[str, str]]:
         known = {GRAPH_APP_ID: self._resource("graph")}
         for api in ("platform", "gateway"):

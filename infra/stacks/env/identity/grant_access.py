@@ -238,10 +238,10 @@ def load_groups(env: str, state_dir: Path = STATE_DIR) -> dict[str, Any]:
     """Access groups from the admin UI reconciler's outputs file (names never hard-coded here)."""
     path = state_dir / env / "outputs.json"
     if not path.is_file():
-        raise AccessError(f"No {path}; run Plan and Apply in the local admin UI (ai-platform/admin-ui) for {env} first.")
+        raise AccessError(f"No {path}; refresh outputs in the portal (or `reconcile {env} outputs` in ai-platform/admin-ui) first.")
     groups: dict[str, Any] = json.loads(path.read_text()).get("groups") or {}
     if not groups:
-        raise AccessError(f"No access groups in {env}; add them in the admin UI (admin-ui/config/{env}/access.yaml) and apply.")
+        raise AccessError(f"No access groups in {env}; create them in the portal's Entra tab, then refresh outputs.")
     return groups
 
 

@@ -37,7 +37,12 @@ TF = INFRA / "tf"
 GRANT = INFRA / "stacks/env/identity/grant_access.py"
 # Entra IDs, groups and apps: written by the admin UI reconciler after each apply.
 RECONCILED = INFRA.parent / "admin-ui" / "state"
-APP = "sample-app"
+
+
+def sample_app(env: str) -> str:
+    """The test caller app; outputs.json keys apps by their Entra display name."""
+    return f"aiplat-sample-app-{env}"
+
 MCP_ACCEPT = "application/json, text/event-stream"
 WAIT_MINUTES = 20
 
@@ -53,7 +58,7 @@ def tf_output(env: str, stack: str, name: str) -> Any:
 def reconciled(env: str) -> dict[str, Any]:
     path = RECONCILED / env / "outputs.json"
     if not path.is_file():
-        sys.exit(f"No {path}; run Plan and Apply in the local admin UI for {env} first.")
+        sys.exit(f"No {path}; refresh outputs in the portal (or `reconcile {env} outputs`) first.")
     return json.loads(path.read_text())
 
 
@@ -95,10 +100,10 @@ class Http:
 
 
 def app_token(env: str, scope: str) -> str:
-    client_id = reconciled(env)["apps"][APP]["client_id"]
+    client_id = reconciled(env)["apps"][sample_app(env)]["client_id"]
     tenant = sh("az", "account", "show", "--query", "tenantId", "-o", "tsv")
     key_vault = tf_output(env, "gateway", "service")["key_vault_name"]
-    secret = sh("az", "keyvault", "secret", "show", "--vault-name", key_vault, "--name", f"{APP}-client-secret", "--query", "value", "-o", "tsv")
+    secret = sh("az", "keyvault", "secret", "show", "--vault-name", key_vault, "--name", f"{sample_app(env)}-client-secret", "--query", "value", "-o", "tsv")
     form = urllib.parse.urlencode({"client_id": client_id, "client_secret": secret, "grant_type": "client_credentials", "scope": scope}).encode()
     with urllib.request.urlopen(f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token", form, timeout=30) as response:
         return json.load(response)["access_token"]
@@ -131,7 +136,7 @@ def drive(env: str, skip_slow: bool) -> tuple[list[Expect], float]:
     print("1. LLM path")
     http.expect(Expect("llm allowed, tokens counted", 200, {"AuthOutcome": "success", "AuthzDecision": "allow", "AuthzRule": "app-role",
                                                             "Model": model, "UsageSource": "response", "PromptTokens": positive("PromptTokens"),
-                                                            "TotalTokens": positive("TotalTokens"), "AppName": APP},
+                                                            "TotalTokens": positive("TotalTokens"), "AppName": sample_app(env)},
                        gateway={"Outcome": "allow"}, evidence_complete=True),
                 "ai/llm/v1/chat/completions", chat(model, "Reply with exactly: logging ok"), token)
     http.expect(Expect("llm without token", 401, {"AuthOutcome": "failure", "AuthFailureReason": "TokenNotPresent"}),
