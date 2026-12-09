@@ -14,15 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import grant_access as ga
 
 GROUPS: dict[str, Any] = {
-    "LLM": {"display_name": "RES-AIPLAT-DEV-LLM", "object_id": "g-llm", "llm_models": ["gpt-5-mini"], "mcp_servers": [], "sso_apps": []},
-    "MCP": {"display_name": "RES-AIPLAT-DEV-MCP", "object_id": "g-mcp", "llm_models": [], "mcp_servers": ["echo"], "sso_apps": []},
-    "SSO": {
-        "display_name": "RES-AIPLAT-DEV-SSO",
-        "object_id": "g-sso",
-        "llm_models": [],
-        "mcp_servers": [],
-        "sso_apps": ["ai-platform-poc"],
-    },
+    "LLM": {"display_name": "RES-AIPLAT-DEV-LLM", "object_id": "g-llm", "llm_models": ["gpt-5-mini"], "mcp_servers": []},
+    "MCP": {"display_name": "RES-AIPLAT-DEV-MCP", "object_id": "g-mcp", "llm_models": [], "mcp_servers": ["echo"]},
 }
 
 
@@ -63,7 +56,7 @@ def test_parse_access_accepts_keys_case_insensitively() -> None:
 
 
 def test_parse_access_rejects_unknown_keys() -> None:
-    with pytest.raises(ga.AccessError, match="Unknown access 'JIRA'. Choose from: LLM, MCP, SSO"):
+    with pytest.raises(ga.AccessError, match="Unknown access 'JIRA'. Choose from: LLM, MCP"):
         ga.parse_access("jira", GROUPS)
 
 
@@ -110,7 +103,7 @@ def test_unexpected_graph_errors_are_raised_with_context() -> None:
 
 def test_describe_lists_what_a_group_grants() -> None:
     assert ga.describe(GROUPS["LLM"]) == "LLM models: gpt-5-mini"
-    assert ga.describe(GROUPS["SSO"]) == "SSO apps: ai-platform-poc"
+    assert ga.describe(GROUPS["MCP"]) == "MCP servers: echo"
 
 
 # --- Access-change events (logging plan L7) ----------------------------------------
@@ -152,7 +145,7 @@ def test_token_oid_reads_the_operator() -> None:
 def test_groups_come_from_the_reconcilers_outputs_file(tmp_path: Path) -> None:
     outputs = tmp_path / "dev" / "outputs.json"
     outputs.parent.mkdir()
-    groups = {"LLM": {"display_name": "RES-AIPLAT-DEV-LLM", "object_id": "g1", "llm_models": ["gpt-5-mini"], "mcp_servers": [], "sso_apps": []}}
+    groups = {"LLM": {"display_name": "RES-AIPLAT-DEV-LLM", "object_id": "g1", "llm_models": ["gpt-5-mini"], "mcp_servers": []}}
     outputs.write_text(json.dumps({"groups": groups}))
     assert ga.load_groups("dev", state_dir=tmp_path) == groups
 

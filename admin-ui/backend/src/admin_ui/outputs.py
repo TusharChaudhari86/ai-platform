@@ -31,14 +31,13 @@ def build_outputs(tf: TfInputs, platform: PlatformConfig, access: AccessConfig, 
 
     groups: dict[str, Any] = {}
     for key, group in access.groups.items():
-        models, servers, sso = d.granted(access, key)
+        models, servers = d.granted(access, key)
         groups[key] = {
             "display_name": tf.group_name(key),
             "object_id": group_ids.get(key),
             "description": group.description,
             "llm_models": models,
             "mcp_servers": servers,
-            "sso_apps": sso,
         }
     apps: dict[str, Any] = {}
     for key, app in access.apps.items():

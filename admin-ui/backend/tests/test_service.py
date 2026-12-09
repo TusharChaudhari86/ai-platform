@@ -221,4 +221,4 @@ def test_live_apim_edits_are_audited(env: Env) -> None:
 def test_apim_overview_names_the_access_groups(env: Env) -> None:
     env.service.apply(env.service.plan(rebuild=True).fingerprint, False, rebuild=True)
     names = [g["name"] for g in env.service.apim_live().overview()["groups"]]
-    assert names == ["LLM", "MCP", "SSO"]
+    assert names == ["LLM", "MCP"]

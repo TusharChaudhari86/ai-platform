@@ -27,7 +27,6 @@ def access_dict() -> dict[str, Any]:
         "groups": {
             "LLM": {"description": "Chat models.", "members": ["jdoe@contoso.example"]},
             "MCP": {"description": "MCP servers.", "members": []},
-            "SSO": {"description": "SSO frontends.", "members": []},
         },
         "mcp_servers": {
             "echo": {"backend": "http://10.20.0.250", "groups": ["MCP"]},
@@ -51,7 +50,6 @@ def access_dict() -> dict[str, Any]:
                 "llm_models": ["gpt-5-mini"],
                 "mcp_servers": ["echo"],
                 "sso_redirect_uris": ["http://localhost:8400/", "http://localhost:8500/auth/callback"],
-                "sso_groups": ["SSO"],
             },
         },
         "retired_roles": ["LLM.Invoke.All", "MCP.Invoke.All"],

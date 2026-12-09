@@ -11,9 +11,9 @@ def test_outputs_come_from_live_entra_and_apim() -> None:
     assert out["platform_api"]["identifier_uri"] == "api://aiplat-platform-api-dev" and out["platform_api"]["client_id"]
     assert out["gateway_api"]["client_id"] and out["vdi_client_id"]
     groups = out["groups"]
-    assert set(groups) == {"LLM", "MCP", "SSO"} and groups["MCP"]["object_id"]
+    assert set(groups) == {"LLM", "MCP"} and groups["MCP"]["object_id"]
     assert groups["MCP"]["mcp_servers"] == ["echo", "platform-tools"] and groups["LLM"]["llm_models"] == ["gpt-5-mini"]
-    assert groups["SSO"]["sso_apps"] == ["ai-platform-poc-dev"]
+    assert "sso_apps" not in groups["LLM"]
     assert out["mcp_servers"]["platform-tools"]["backend_url"] == "http://10.20.0.251/mcp/platform-tools"
     assert out["mcp_servers"]["echo"]["group_ids"] == [groups["MCP"]["object_id"]]
     assert out["models"] == {"gpt-5-mini": {"group_ids": [groups["LLM"]["object_id"]]}}

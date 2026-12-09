@@ -201,23 +201,21 @@ def token_exchange_credential(tf: TfInputs) -> Obj:
 # --- groups ----------------------------------------------------------------------
 
 
-def granted(access: AccessConfig, key: str) -> tuple[list[str], list[str], list[str]]:
-    """(models, MCP servers, SSO apps) a group grants."""
+def granted(access: AccessConfig, key: str) -> tuple[list[str], list[str]]:
+    """(models, MCP servers) a group grants."""
     models = sorted(m for m, cfg in access.models.items() if key in cfg.groups)
     servers = sorted(s for s, cfg in access.mcp_servers.items() if key in cfg.groups)
-    sso = sorted(a for a, cfg in access.apps.items() if key in cfg.sso_groups)
-    return models, servers, sso
+    return models, servers
 
 
 def group_body(tf: TfInputs, access: AccessConfig, key: str) -> Obj:
-    models, servers, sso = granted(access, key)
+    models, servers = granted(access, key)
     text = " ".join(
         part
         for part in [
             access.groups[key].description,
             f"Grants LLM models: {', '.join(models)}." if models else "",
             f"Grants MCP servers: {', '.join(servers)}." if servers else "",
-            f"Grants SSO apps: {', '.join(sso)}." if sso else "",
         ]
         if part
     )
@@ -256,9 +254,7 @@ def assignments(access: AccessConfig, platform: PlatformConfig) -> set[Assignmen
     wanted |= {Assignment(GATEWAY, group_key(k), "") for k in access.groups}
     wanted.add(Assignment(GATEWAY, PLATFORM, FORWARD_ROLE))
     for key, app in access.apps.items():
-        if app.is_sso:
-            wanted |= {Assignment(app_key(key), group_key(g), "") for g in app.sso_groups}
-        else:
+        if not app.is_sso:  # SSO frontends act for the user; their sign-in is open to the tenant
             wanted |= {Assignment(PLATFORM, app_key(key), f"LLM.Invoke.{m}") for m in app.llm_models}
             wanted |= {Assignment(PLATFORM, app_key(key), f"MCP.Invoke.{s}") for s in app.mcp_servers}
     return wanted

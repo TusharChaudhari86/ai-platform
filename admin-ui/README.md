@@ -67,7 +67,7 @@ scripts and `mcp-gateway/deploy/deploy.sh`. IDs and names only, no secrets.
   "vdi_client_id": "<guid>",
   "groups": {
     "MCP": {"display_name": "RES-AIPLAT-DEV-MCP", "object_id": "<guid>", "description": "...",
-            "llm_models": [], "mcp_servers": ["echo", "platform-tools"], "sso_apps": []}
+            "llm_models": [], "mcp_servers": ["echo", "platform-tools"]}
   },
   "mcp_servers": {"echo": {"backend_url": "http://10.20.0.250", "path": "ai/mcp/echo", "group_ids": ["<guid>"]}},
   "models": {"gpt-5-mini": {"group_ids": ["<guid>"]}},

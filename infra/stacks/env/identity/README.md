@@ -15,7 +15,7 @@ load it from here. It reads the groups from the reconciler's
 ```bash
 # from infra/: grant, then revoke; every change is sent as an access-change event
 stacks/env/identity/grant_access.py dev jdoe@your-organisation LLM,MCP --reason TICKET-1
-stacks/env/identity/grant_access.py dev jdoe@your-organisation SSO --remove --reason TICKET-2
+stacks/env/identity/grant_access.py dev jdoe@your-organisation MCP --remove --reason TICKET-2
 ```
 
 A member added here is not in `access.yaml`; the next Plan in the admin UI

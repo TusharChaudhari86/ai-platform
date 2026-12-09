@@ -227,7 +227,8 @@ def caller_apps(ctx: Ctx) -> list[Change]:
             continue
         live = ctx.directory.find_app(app.name)
         changes += _upsert_app(ctx, ref, app.name, d.caller_app_body(ctx.tf, key, app, platform_app_id), live)
-        changes += _service_principal(ctx, ref, app.name, app.is_sso)
+        # Sign-in needs no assignment: APIM checks the user's groups (or the app's roles) on every call.
+        changes += _service_principal(ctx, ref, app.name, False)
     return changes
 
 

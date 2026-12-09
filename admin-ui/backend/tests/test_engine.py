@@ -74,8 +74,12 @@ def test_apply_builds_everything_and_a_second_plan_is_empty(world: World) -> Non
     assert {g["displayName"] for g in directory.groups.values()} == {
         "RES-AIPLAT-DEV-LLM",
         "RES-AIPLAT-DEV-MCP",
-        "RES-AIPLAT-DEV-SSO",
     }
+    poc = directory.find_app("ai-platform-poc-dev")
+    assert poc is not None
+    sso_frontend = directory.find_sp(poc["appId"])
+    assert sso_frontend is not None and sso_frontend["appRoleAssignmentRequired"] is False
+    assert directory.assignments(sso_frontend["id"]) == []
     assert set(world.apim.policy_xml) == {
         "policyFragments/aiplat-edge-event",
         "apis/llm/policies/policy",

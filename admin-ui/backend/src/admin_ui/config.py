@@ -129,15 +129,13 @@ class App(Strict):
     client_id: Guid | None = None
     llm_models: list[Name] = []
     mcp_servers: list[Name] = []
+    # An SSO frontend: any tenant user may sign in; APIM checks the user's groups on every call.
     sso_redirect_uris: list[RedirectUri] = []
-    sso_groups: list[GroupKey] = []
 
     @model_validator(mode="after")
     def _one_registration(self) -> Self:
         if self.create_registration == (self.client_id is not None):
             raise ValueError("an app needs exactly one of create_registration: true or client_id")
-        if self.sso_groups and not self.sso_redirect_uris:
-            raise ValueError("sso_groups need sso_redirect_uris (an SSO frontend)")
         return self
 
     @property
@@ -173,7 +171,6 @@ def check_references(access: AccessConfig, platform: PlatformConfig, deployments
     users: list[tuple[str, list[str]]] = [
         *((f"MCP server {n}", s.groups) for n, s in access.mcp_servers.items()),
         *((f"model {n}", m.groups) for n, m in access.models.items()),
-        *((f"app {k}", a.sso_groups) for k, a in access.apps.items()),
     ]
     errors += [f"{who}: unknown group {g}" for who, groups in users for g in groups if g not in access.groups]
     for key, app in access.apps.items():

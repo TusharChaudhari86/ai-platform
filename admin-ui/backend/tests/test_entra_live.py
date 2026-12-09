@@ -132,7 +132,7 @@ def test_a_secret_is_revoked_again_if_key_vault_refuses_it(world: World) -> None
 
 def test_assignments_on_an_enterprise_app(world: World) -> None:
     oid = world.app_id("aiplat-platform-api-dev")
-    group = next(g["id"] for g in world.directory.groups.values() if g["displayName"].endswith("-SSO"))
+    group = world.live.create_group(GroupSpec(key="ORDERS", description="Orders"))["id"]
     before = len(world.live.app(oid)["assignments"])
     added = world.live.assign(oid, AssignmentSpec(principal_id=group, role=""))
     assert len(world.live.app(oid)["assignments"]) == before + 1

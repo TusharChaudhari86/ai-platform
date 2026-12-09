@@ -15,9 +15,6 @@ groups:
   MCP:
     description: MCP servers of the AI platform.
     members: []
-  SSO:
-    description: Sign-in to the AI platform's SSO frontends.
-    members: []
 
 # MCP servers published through APIM at /ai/mcp/<name>. backend is either
 # "mcp-gateway" (the governance gateway, <mcp_gateway_url>/mcp/<name>) or an
@@ -42,8 +39,8 @@ models:
 # Applications that call the platform (was environments/dev/onboarding/*.yaml).
 # Background apps call as themselves and get one app role per model/server.
 # SSO frontends (sso_redirect_uris set) call on behalf of a signed-in user: they
-# get the matching delegated scopes with admin consent, never app roles, and
-# sign-in is limited to sso_groups.
+# get the matching delegated scopes with admin consent, never app roles. Any
+# tenant user may sign in; APIM checks the user's groups on every call.
 apps:
   sample-app:
     name: aiplat-sample-app-dev
@@ -63,7 +60,6 @@ apps:
     sso_redirect_uris:
       - http://localhost:8400/
       - http://localhost:8500/auth/callback
-    sso_groups: [SSO]
 
 # Former catch-all roles, kept disabled so their IDs are never reused.
 retired_roles: [LLM.Invoke.All, MCP.Invoke.All]

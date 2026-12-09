@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from admin_ui.config import PlatformConfig
-from admin_ui.desired import DEFAULT_ROLE, MANAGED_TAG
+from admin_ui.desired import MANAGED_TAG
 from admin_ui.inputs import TfInputs
 from admin_ui.policy_forms import parse_policy
 from admin_ui.ports import Apim, Directory
@@ -47,10 +47,9 @@ def _routes(apim: Apim) -> tuple[dict[str, Any], dict[str, list[str]], int, int]
     return servers, models, calls, tokens
 
 
-def _apps(directory: Directory, base: set[str], group_ids: set[str]) -> tuple[dict[str, Any], dict[str, list[str]]]:
-    """(caller apps, group ID -> SSO apps it may sign in to)."""
+def _apps(directory: Directory, base: set[str]) -> dict[str, Any]:
+    """Caller apps: SSO frontends (with redirect URIs) and background apps."""
     apps: dict[str, Any] = {}
-    sso: dict[str, list[str]] = {}
     for app in directory.managed_apps(MANAGED_TAG):
         name = app["displayName"]
         if name in base:
@@ -64,11 +63,7 @@ def _apps(directory: Directory, base: set[str], group_ids: set[str]) -> tuple[di
             "owner": note.group(1) if note else "",
             "kind": "sso" if redirects else "background",
         }
-        sp = directory.find_sp(app["appId"])
-        for assignment in directory.assignments(sp["id"]) if sp else []:
-            if assignment["principalId"] in group_ids and assignment["appRoleId"] == DEFAULT_ROLE:
-                sso.setdefault(assignment["principalId"], []).append(name)
-    return apps, sso
+    return apps
 
 
 def build_live_outputs(tf: TfInputs, platform: PlatformConfig, directory: Directory, apim: Apim) -> dict[str, Any]:
@@ -76,11 +71,7 @@ def build_live_outputs(tf: TfInputs, platform: PlatformConfig, directory: Direct
     prefix = f"{names.res_group_prefix}-"
     live_groups = {g["displayName"].removeprefix(prefix): g for g in directory.groups_with_prefix(prefix)}
     servers, models, calls, tokens = _routes(apim)
-    apps, sso = _apps(
-        directory,
-        {names.platform_api, names.mcp_gateway_api, names.vdi_client},
-        {g["id"] for g in live_groups.values()},
-    )
+    apps = _apps(directory, {names.platform_api, names.mcp_gateway_api, names.vdi_client})
     groups = {
         key: {
             "display_name": g["displayName"],
@@ -88,7 +79,6 @@ def build_live_outputs(tf: TfInputs, platform: PlatformConfig, directory: Direct
             "description": g.get("description") or "",
             "llm_models": sorted(m for m, ids in models.items() if g["id"] in ids),
             "mcp_servers": sorted(s for s, v in servers.items() if g["id"] in v["group_ids"]),
-            "sso_apps": sorted(sso.get(g["id"], [])),
         }
         for key, g in sorted(live_groups.items())
     }

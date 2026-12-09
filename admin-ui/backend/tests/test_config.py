@@ -31,7 +31,7 @@ def test_the_example_files_are_valid() -> None:
     root = Path(__file__).resolve().parents[2] / "config.example" / "dev"
     cfg = load_access(root / "access.yaml")
     check_references(cfg, load_platform(root / "platform.yaml"), MODELS)
-    assert set(cfg.groups) == {"LLM", "MCP", "SSO"}
+    assert set(cfg.groups) == {"LLM", "MCP"}
 
 
 @pytest.mark.parametrize("name", ["bad name", "x" * 65, "", "a/b", "tools;rm"])
@@ -97,10 +97,11 @@ def test_an_app_has_either_a_registration_or_a_client_id() -> None:
         access(apps={"sample-app": app})
 
 
-def test_sso_groups_need_an_sso_app() -> None:
-    app = {**access_dict()["apps"]["sample-app"], "sso_groups": ["SSO"]}
-    with pytest.raises(ValueError, match="sso_redirect_uris"):
-        access(apps={"sample-app": app})
+def test_sign_in_groups_are_gone() -> None:
+    """Any tenant user may sign in to an SSO frontend; APIM checks the user's groups."""
+    app = {**access_dict()["apps"]["ai-platform-poc"], "sso_groups": ["LLM"]}
+    with pytest.raises(ValueError, match="sso_groups"):
+        access(apps={"ai-platform-poc": app})
 
 
 @pytest.mark.parametrize("uri", ["http://example.com/cb", "javascript:alert(1)"])

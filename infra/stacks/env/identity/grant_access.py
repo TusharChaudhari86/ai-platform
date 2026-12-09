@@ -7,13 +7,13 @@
 an access group (RES), as the access request process (SailPoint) does after an
 approval. Stand-in for that process in DEV.
 
-The groups and what each grants (models, MCP servers, SSO apps) come from the
+The groups and what each grants (models, MCP servers) come from the
 local admin UI's reconciler (admin-ui/state/<env>/outputs.json). Terraform no
 longer manages any Entra object; the identity stack keeps only this script.
 
 Usage (from infra/):
     stacks/env/identity/grant_access.py dev jdoe@contoso.com LLM,MCP
-    stacks/env/identity/grant_access.py dev jdoe@contoso.com SSO --remove
+    stacks/env/identity/grant_access.py dev jdoe@contoso.com MCP --remove
     stacks/env/identity/grant_access.py              # asks for each value
 
 Signs in with your Azure CLI login (DefaultAzureCredential); you must own the
@@ -87,7 +87,6 @@ def describe(group: dict[str, Any]) -> str:
     parts = [
         ("LLM models", group.get("llm_models") or []),
         ("MCP servers", group.get("mcp_servers") or []),
-        ("SSO apps", group.get("sso_apps") or []),
     ]
     return "; ".join(f"{label}: {', '.join(items)}" for label, items in parts if items)
 
@@ -272,7 +271,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Add a user to, or remove them from, platform access groups (RES).")
     parser.add_argument("env", nargs="?", help="environment, for example dev")
     parser.add_argument("user", nargs="?", help="user's sign-in name or email address")
-    parser.add_argument("access", nargs="?", help="access group keys, comma-separated, for example LLM,MCP,SSO")
+    parser.add_argument("access", nargs="?", help="access group keys, comma-separated, for example LLM,MCP")
     parser.add_argument("--remove", action="store_true", help="revoke instead of grant")
     parser.add_argument("--reason", help="why, for example the approved request's ticket ID (recorded in the access-change log)")
     return parser.parse_args(argv)
