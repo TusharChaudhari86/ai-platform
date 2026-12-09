@@ -201,7 +201,10 @@ class Service:
             event = audit.access_event(context_, change, result, detail)
             audit.send_or_spool([event], self.sender(tf), self.workspace.state / "access-events.spool")
 
-        return ApimLive(self.apim(tf), context, approved, record)
+        read_only = (
+            "This environment requires two-step approval" if platform.approvals.require_distinct_approver else ""
+        )
+        return ApimLive(self.apim(tf), context, approved, record, read_only)
 
     def write_outputs(self) -> dict[str, Any]:
         tf = self.tf()

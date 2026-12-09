@@ -114,6 +114,10 @@ def install_error_handlers(app: FastAPI) -> None:
     async def policy_rejected(_r: Request, error: PolicyRejected) -> JSONResponse:
         return JSONResponse({"error": str(error)}, status_code=400)
 
+    @app.exception_handler(PermissionError)
+    async def forbidden(_r: Request, error: PermissionError) -> JSONResponse:
+        return JSONResponse({"error": str(error)}, status_code=403)
+
     @app.exception_handler(ValueError)
     async def invalid(_r: Request, error: ValueError) -> JSONResponse:
         return JSONResponse({"error": str(error)}, status_code=400)

@@ -101,6 +101,8 @@ class ApimLive:
     context: Callable[[], FormContext]
     approved: Callable[[], list[str]]
     audit: Audit
+    # Set where Apply needs two-step approval: live edits would sidestep it, so they are refused.
+    read_only: str = ""
 
     # --- reading -------------------------------------------------------------------
 
@@ -148,6 +150,8 @@ class ApimLive:
     # --- writing -------------------------------------------------------------------
 
     def _write(self, kind: str, target: str, action: str, detail: str, work: Callable[[], object]) -> None:
+        if self.read_only:
+            raise PermissionError(f"{self.read_only}: live APIM edits are disabled here")
         try:
             work()
         except Exception as error:
@@ -199,7 +203,8 @@ class ApimLive:
         """What would be saved (after the guard), next to what is there now; nothing is written."""
         proposed = self._xml_for(scope, body)
         self._guard(proposed, "policies")
-        return {"scope": scope.path, "current": self.apim.get_policy(scope.path), "proposed": proposed}
+        current = self.apim.get_policy(scope.path)
+        return {"scope": scope.path, "current": current, "proposed": proposed, "warnings": _warnings(proposed)}
 
     def put_policy(self, scope: PolicyScope, body: PolicyBody) -> None:
         mode = body.form.template if body.form else "xml"
@@ -212,6 +217,10 @@ class ApimLive:
         self._write("apim_policy", scope.path, "update", f"{mode} policy", work)
 
     def delete_policy(self, scope: PolicyScope) -> None:
+        if scope.api and scope.operation is None and self.apim.list(f"apis/{scope.api}/operations"):
+            raise ValueError(
+                f"API {scope.api} still has operations: remove its operations first, so no route is left open"
+            )
         self._write("apim_policy", scope.path, "delete", "policy", lambda: self.apim.delete(scope.path))
 
     def put_fragment(self, name: str, body: PolicyBody) -> None:
@@ -253,6 +262,18 @@ class ApimLive:
     def delete_named_value(self, name: str) -> None:
         path = f"namedValues/{_named(name)}"
         self._write("apim_named_value", path, "delete", "named value", lambda: self.apim.delete(path))
+
+
+def _warnings(xml: str) -> list[str]:
+    """What an operator should notice before saving: checks this policy does not make itself."""
+    notes = []
+    if "validate-azure-ad-token" not in xml and "validate-jwt" not in xml:
+        notes.append(
+            "No token check in this policy: callers are not authenticated here (only by outer scopes, if any)."
+        )
+    if "kill-switch-global" not in xml:
+        notes.append("No kill switch check: the global kill switch will not stop this route at this scope.")
+    return notes
 
 
 def _pick(item: Obj, *keys: str) -> dict[str, Any]:

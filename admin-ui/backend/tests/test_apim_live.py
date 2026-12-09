@@ -161,3 +161,26 @@ def test_deleting_an_api_is_audited(world: World) -> None:
     world.api()
     world.live.delete_api("orders")
     assert "apis/orders" not in world.apim.objects and world.events[-1][:3] == ("apim_route", "apis/orders", "delete")
+
+
+def test_an_api_policy_cannot_be_removed_while_operations_exist(world: World) -> None:
+    world.api()
+    world.live.put_operation("orders", "list", OperationBody(displayName="List", method="GET", urlTemplate="/x"))
+    with pytest.raises(ValueError, match="operations first"):
+        world.live.delete_policy(PolicyScope(api="orders"))
+    assert "apis/orders/policies/policy" in world.apim.policy_xml
+
+
+def test_writes_are_refused_where_two_step_approval_is_required(world: World) -> None:
+    world.live.read_only = "This environment requires two-step approval"
+    with pytest.raises(PermissionError, match="two-step"):
+        world.api()
+    assert world.apim.get("apis/orders") is None
+
+
+def test_preview_warns_about_open_policies(world: World) -> None:
+    world.api()
+    preview = world.live.preview_policy(PolicyScope(api="orders"), custom(auth="none", kill_switch=False))
+    assert any("token" in w for w in preview["warnings"]) and any("kill switch" in w for w in preview["warnings"])
+    closed = world.live.preview_policy(PolicyScope(api="orders"), custom(auth="entra", kill_switch=True))
+    assert closed["warnings"] == []
