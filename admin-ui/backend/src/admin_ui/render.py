@@ -163,3 +163,20 @@ def edge_fragment(tf: TfInputs, platform: PlatformConfig) -> str:
     )
     # The builder is the template's own (already XML-escaped) C#; it is not a value.
     return fragment.replace("__BUILDER__", builder)
+
+
+def insert_in_root(xml: str, text: str) -> str:
+    """`text` placed just inside the root element, past any leading comments or declarations."""
+    pos = 0
+    while True:
+        pos = len(xml) - len(xml[pos:].lstrip())
+        if xml.startswith("<!--", pos):
+            pos = xml.index("-->", pos) + 3
+        elif xml.startswith("<?", pos):
+            pos = xml.index("?>", pos) + 2
+        else:
+            break
+    if not xml.startswith("<", pos):
+        raise TemplateError("policy has no root element")
+    end = xml.index(">", pos) + 1
+    return f"{xml[:end]}{text}{xml[end:]}"

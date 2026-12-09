@@ -12,33 +12,23 @@ from admin_ui import desired as d
 from admin_ui.config import AccessConfig
 from admin_ui.engine import Change, Ctx, differences, payload_digest
 from admin_ui.ports import Obj
-from admin_ui.render import FRAGMENT, edge_fragment, llm_policy, mcp_policy, model_grants, policy_digest
+from admin_ui.render import (
+    FRAGMENT,
+    edge_fragment,
+    insert_in_root,
+    llm_policy,
+    mcp_policy,
+    model_grants,
+    policy_digest,
+)
 
 STAMP = re.compile(r"<!--\s*admin-ui sha256=([0-9a-f]{64})\s*-->")
 MANAGED_PREFIX = "mcp-"
 
 
-def _root_start_end(xml: str) -> int:
-    """Index just after the root element's start tag, past any leading comments or declarations."""
-    pos = 0
-    while True:
-        pos = len(xml) - len(xml[pos:].lstrip())
-        if xml.startswith("<!--", pos):
-            pos = xml.index("-->", pos) + 3
-        elif xml.startswith("<?", pos):
-            pos = xml.index("?>", pos) + 2
-        else:
-            break
-    if not xml.startswith("<", pos):
-        raise ValueError("policy has no root element")
-    return xml.index(">", pos) + 1
-
-
 def stamp(xml: str) -> str:
     """The policy with its digest as a comment just inside the root element."""
-    digest = policy_digest(xml)
-    end = _root_start_end(xml)
-    return f"{xml[:end]}\n  <!-- admin-ui sha256={digest} -->{xml[end:]}"
+    return insert_in_root(xml, f"\n  <!-- admin-ui sha256={policy_digest(xml)} -->")
 
 
 def stamped_digest(xml: str | None) -> str | None:

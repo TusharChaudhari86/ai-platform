@@ -55,6 +55,7 @@ def _redirect(value: str) -> str:
 
 
 Origin = Annotated[str, AfterValidator(_origin)]
+origin_only = _origin  # scheme://host[:port], for other modules' validators
 Member = Annotated[str, AfterValidator(_member)]
 RedirectUri = Annotated[str, AfterValidator(_redirect)]
 
