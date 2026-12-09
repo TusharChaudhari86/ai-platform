@@ -204,7 +204,15 @@ class Service:
         read_only = (
             "This environment requires two-step approval" if platform.approvals.require_distinct_approver else ""
         )
-        return ApimLive(self.apim(tf), context, approved, record, read_only)
+
+        def groups() -> list[dict[str, str]]:
+            prefix = f"{tf.entra_names.res_group_prefix}-"
+            found = self.directory().groups_with_prefix(prefix)
+            return sorted(
+                ({"id": g["id"], "name": g["displayName"].removeprefix(prefix)} for g in found), key=lambda g: g["name"]
+            )
+
+        return ApimLive(self.apim(tf), context, approved, record, read_only, groups)
 
     def write_outputs(self) -> dict[str, Any]:
         tf = self.tf()

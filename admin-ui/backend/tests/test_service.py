@@ -204,3 +204,9 @@ def test_live_apim_edits_are_audited(env: Env) -> None:
     kinds = [e["data"]["target_type"] for e in env.sent[sent:]]
     assert kinds == ["apim_route", "apim_policy"]
     assert env.sent[-1]["source"] == "/aiplat/dev/admin-ui" and env.sent[-1]["data"]["request_id"].startswith("live-")
+
+
+def test_apim_overview_names_the_access_groups(env: Env) -> None:
+    env.service.apply(env.service.plan().fingerprint, False)
+    names = [g["name"] for g in env.service.apim_live().overview()["groups"]]
+    assert names == ["LLM", "MCP", "SSO"]

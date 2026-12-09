@@ -103,6 +103,8 @@ class ApimLive:
     audit: Audit
     # Set where Apply needs two-step approval: live edits would sidestep it, so they are refused.
     read_only: str = ""
+    # Access groups (RES) as {id, name}: policy forms pick groups by name, store object IDs.
+    groups: Callable[[], list[dict[str, str]]] = lambda: []
 
     # --- reading -------------------------------------------------------------------
 
@@ -126,6 +128,8 @@ class ApimLive:
             "named_values": named,
             "fragments": [f["name"] for f in self.apim.list("policyFragments")],
             "approved_backends": self.approved(),
+            "groups": self.groups(),
+            "read_only": self.read_only,
         }
 
     def api_detail(self, name: str) -> dict[str, Any]:
