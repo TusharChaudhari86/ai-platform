@@ -252,7 +252,8 @@ def assignments(access: AccessConfig, platform: PlatformConfig) -> set[Assignmen
     wanted = {Assignment(PLATFORM, group_key(k), "") for k in access.groups}
     if platform.platform_api.operator_role:
         wanted |= {Assignment(PLATFORM, f"user:{o}", "") for o in platform.owners}
-    wanted |= {Assignment(GATEWAY, group_key(k), "") for k in access.groups if any(granted(access, k)[:2])}
+    # Every access group may obtain a gateway token; APIM policies decide who reaches which route.
+    wanted |= {Assignment(GATEWAY, group_key(k), "") for k in access.groups}
     wanted.add(Assignment(GATEWAY, PLATFORM, FORWARD_ROLE))
     for key, app in access.apps.items():
         if app.is_sso:
