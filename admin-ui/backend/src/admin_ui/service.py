@@ -20,11 +20,14 @@ from admin_ui.config import (
     load_platform,
     save_access,
 )
+from admin_ui.entra_live import EntraLive
 from admin_ui.inputs import TfInputs
-from admin_ui.outputs import build_outputs, write_private_json
+from admin_ui.live_outputs import build_live_outputs
+from admin_ui.outputs import write_private_json
 from admin_ui.policy_forms import FormContext
 from admin_ui.ports import Apim, Directory
-from admin_ui.reconcile import LIVE_PHASES
+from admin_ui.reconcile import PHASES
+from admin_ui.vault_client import KeyVaultSecrets, SecretStore
 
 
 class ApprovalError(PermissionError):
@@ -60,6 +63,8 @@ class Service:
     apim: Callable[[TfInputs], Apim]
     operator_oid: Callable[[], str]
     sender: Callable[[TfInputs], audit.Sender]
+    # Where client secrets go; Key Vault from the Terraform outputs unless given.
+    vault: Callable[[TfInputs], SecretStore] | None = None
     _tf: TfInputs | None = field(default=None, init=False)
 
     # --- config ---------------------------------------------------------------------
@@ -86,8 +91,17 @@ class Service:
 
     # --- plan, approve, apply -------------------------------------------------------------
 
-    def plan(self) -> engine.Plan:
-        return engine.plan(self._ctx(), LIVE_PHASES)
+    def _rebuild_only(self, rebuild: bool) -> None:
+        if not rebuild:
+            raise ValueError(
+                "Entra and APIM are edited live in the portal; Plan/Apply from the config is only for rebuilding "
+                "a new environment (pass rebuild=true), because it would overwrite live edits"
+            )
+
+    def plan(self, rebuild: bool = False) -> engine.Plan:
+        """Rebuild only: the config files against live Entra and APIM."""
+        self._rebuild_only(rebuild)
+        return engine.plan(self._ctx(), PHASES)
 
     def request_approval(self, fingerprint: str) -> dict[str, Any]:
         record = {"fingerprint": fingerprint, "requested_by": self.operator_oid(), "approved_by": None}
@@ -117,7 +131,8 @@ class Service:
                 raise ApprovalError("You approved it; another operator must apply it, or the one who asked.")
         return approver if isinstance(approver, str) else None
 
-    def apply(self, fingerprint: str, confirm_deletes: bool) -> list[engine.Change]:
+    def apply(self, fingerprint: str, confirm_deletes: bool, rebuild: bool = False) -> list[engine.Change]:
+        self._rebuild_only(rebuild)
         approver = self._approver(fingerprint)
         tf = self.tf()
         context = audit.AuditContext(tf.environment, self.operator_oid(), fingerprint, approver)
@@ -127,7 +142,7 @@ class Service:
             events.append(audit.access_event(context, change, result, message))
 
         try:
-            done = engine.apply(self._ctx, LIVE_PHASES, fingerprint, confirm_deletes, listen)
+            done = engine.apply(self._ctx, PHASES, fingerprint, confirm_deletes, listen)
         finally:
             if events:
                 audit.send_or_spool(events, self.sender(tf), self.workspace.state / "access-events.spool")
@@ -179,6 +194,28 @@ class Service:
             "last_apply": last,
         }
 
+    # --- live Entra -----------------------------------------------------------------------
+
+    def _record(self, tf: TfInputs) -> Callable[[str, str, str, str, str], None]:
+        def record(kind: str, target: str, action: str, detail: str, result: str) -> None:
+            context_ = audit.AuditContext(tf.environment, self.operator_oid(), f"live-{uuid.uuid4().hex}")
+            verb: engine.Action = "delete" if action == "delete" else "create" if action == "create" else "update"
+            event = audit.access_event(context_, engine.Change(kind, target, verb, detail), result, detail)
+            audit.send_or_spool([event], self.sender(tf), self.workspace.state / "access-events.spool")
+
+        return record
+
+    def _read_only(self) -> str:
+        return (
+            "This environment requires two-step approval" if self.platform().approvals.require_distinct_approver else ""
+        )
+
+    def entra_live(self) -> EntraLive:
+        tf, platform = self.tf(), self.platform()
+        graph: Any = self.directory()
+        make = self.vault or (lambda t: KeyVaultSecrets(t.key_vault_uri))
+        return EntraLive(graph, lambda: make(tf), tf, list(platform.owners), self._record(tf), self._read_only())
+
     # --- live APIM ------------------------------------------------------------------------
 
     def apim_live(self) -> ApimLive:
@@ -215,8 +252,9 @@ class Service:
         return ApimLive(self.apim(tf), context, approved, record, read_only, groups)
 
     def write_outputs(self) -> dict[str, Any]:
+        """outputs.json from live Entra and APIM."""
         tf = self.tf()
-        data = build_outputs(tf, self.platform(), self.access(), self.directory())
+        data = build_live_outputs(tf, self.platform(), self.directory(), self.apim(tf))
         write_private_json(self.workspace.outputs, data)
         return data
 

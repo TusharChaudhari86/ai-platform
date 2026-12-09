@@ -246,3 +246,74 @@ class FakeApim:
         self.policy_xml[path] = xml
         if path.startswith("policyFragments/"):
             self.objects[path] = {"name": path.split("/", 1)[1], "properties": {"format": "rawxml"}}
+
+
+def _extend_directory() -> None:
+    """Graph calls the live Entra pages use, added to FakeDirectory."""
+
+    def get_app(self: FakeDirectory, object_id: str) -> Obj | None:
+        app = self.apps.get(object_id)
+        return dict(app) if app else None
+
+    def create_app(self: FakeDirectory, body: Obj) -> Obj:
+        self._call("create_app")
+        app = {**body, "id": new_id(), "appId": new_id()}
+        self.apps[app["id"]] = app
+        return dict(app)
+
+    def owner_details(self: FakeDirectory, collection: str, object_id: str) -> list[Obj]:
+        by_id = {u["id"]: u for u in self.users.values()}
+        return [
+            {"id": o, "displayName": by_id.get(o, {}).get("userPrincipalName", o)}
+            for o in sorted(self.owners(collection, object_id))
+        ]
+
+    def remove_owner(self: FakeDirectory, collection: str, object_id: str, owner_id: str) -> None:
+        self._call("remove_owner")
+        self.owner_sets.setdefault((collection, object_id), set()).discard(owner_id)
+
+    def add_password(self: FakeDirectory, object_id: str, display_name: str, end: str) -> Obj:
+        self._call("add_password")
+        credential = {"keyId": new_id(), "displayName": display_name, "endDateTime": end, "hint": "abc"}
+        app = self.apps[object_id]
+        app["passwordCredentials"] = [*(app.get("passwordCredentials") or []), credential]
+        return {**credential, "secretText": f"secret-{credential['keyId']}"}
+
+    def remove_password(self: FakeDirectory, object_id: str, key_id: str) -> None:
+        self._call("remove_password")
+        app = self.apps[object_id]
+        app["passwordCredentials"] = [c for c in app.get("passwordCredentials") or [] if c["keyId"] != key_id]
+
+    def directory_object(self: FakeDirectory, object_id: str) -> Obj | None:
+        for user in self.users.values():
+            if user["id"] == object_id:
+                return {
+                    "id": object_id,
+                    "displayName": user["userPrincipalName"],
+                    "userPrincipalName": user["userPrincipalName"],
+                }
+        if object_id in self.groups:
+            return {"id": object_id, "displayName": self.groups[object_id]["displayName"]}
+        sp = self.sps.get(object_id)
+        if sp:
+            app = self.find_app_by_client_id(sp["appId"]) or {}
+            return {"id": object_id, "displayName": app.get("displayName", object_id)}
+        return None
+
+    for function in (get_app, create_app, owner_details, remove_owner, add_password, remove_password, directory_object):
+        setattr(FakeDirectory, function.__name__, function)
+
+
+_extend_directory()
+
+
+@dataclass
+class FakeVault:
+    secrets: dict[str, str] = field(default_factory=dict)
+    fail: bool = False
+
+    def set_secret(self, name: str, value: str, tags: dict[str, str]) -> str:
+        if self.fail:
+            raise RuntimeError("Key Vault refused the write")
+        self.secrets[name] = value
+        return f"https://kv.test/secrets/{name}"

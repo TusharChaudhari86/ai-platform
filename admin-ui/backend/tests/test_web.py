@@ -83,15 +83,15 @@ def test_invalid_edits_are_refused_and_nothing_is_saved(
 def test_plan_then_apply_and_outputs(env: Env) -> None:
     c = client(env)
     assert c.get("/api/outputs").status_code == 404
-    plan = c.post("/api/plan").json()
+    plan = c.post("/api/plan?rebuild=true").json()
     assert plan["changes"] and len(plan["fingerprint"]) == 64
-    applied = c.post("/api/apply", json={"fingerprint": plan["fingerprint"]}).json()
+    applied = c.post("/api/apply", json={"fingerprint": plan["fingerprint"], "rebuild": True}).json()
     assert len(applied["applied"]) == len(plan["changes"])
     assert c.get("/api/outputs").json()["environment"] == "dev"
 
 
 def test_a_stale_plan_is_a_conflict(env: Env) -> None:
-    response = client(env).post("/api/apply", json={"fingerprint": "0" * 64})
+    response = client(env).post("/api/apply", json={"fingerprint": "0" * 64, "rebuild": True})
     assert response.status_code == 409 and "plan changed" in response.json()["error"]
 
 
@@ -100,8 +100,8 @@ def test_approvals_through_the_api(tmp_path: Path) -> None:
 
     env = Env(tmp_path, {**platform_dict(), "approvals": {"require_distinct_approver": True}})
     c = client(env)
-    fingerprint = c.post("/api/plan").json()["fingerprint"]
-    assert c.post("/api/apply", json={"fingerprint": fingerprint}).status_code == 403
+    fingerprint = c.post("/api/plan?rebuild=true").json()["fingerprint"]
+    assert c.post("/api/apply", json={"fingerprint": fingerprint, "rebuild": True}).status_code == 403
     assert c.post(f"/api/requests/{fingerprint}").status_code == 200
     assert c.post(f"/api/requests/{fingerprint}/approve").status_code == 403
     assert c.post("/api/requests/not-hex/approve").status_code == 422
@@ -131,8 +131,8 @@ def test_the_page_may_run_its_own_inline_scripts_and_nothing_else(env: Env) -> N
 def test_status_shows_unapplied_edits_until_the_next_apply(env: Env) -> None:
     c = client(env)
     assert c.get("/api/status").json()["unapplied"] is True  # never applied
-    fingerprint = c.post("/api/plan").json()["fingerprint"]
-    c.post("/api/apply", json={"fingerprint": fingerprint})
+    fingerprint = c.post("/api/plan?rebuild=true").json()["fingerprint"]
+    c.post("/api/apply", json={"fingerprint": fingerprint, "rebuild": True})
     status = c.get("/api/status").json()
     assert status["unapplied"] is False and status["last_apply"]["changes"] > 0
     c.put("/api/config/groups/NEW", json={"description": "New group."})
@@ -142,7 +142,7 @@ def test_status_shows_unapplied_edits_until_the_next_apply(env: Env) -> None:
 def test_history_lists_applies_newest_first(env: Env) -> None:
     c = client(env)
     assert c.get("/api/history").json() == []
-    c.post("/api/apply", json={"fingerprint": c.post("/api/plan").json()["fingerprint"]})
+    c.post("/api/apply", json={"fingerprint": c.post("/api/plan?rebuild=true").json()["fingerprint"], "rebuild": True})
     history = c.get("/api/history").json()
     assert len(history) == 1 and history[0]["changes"] > 0 and "time" in history[0]
 
@@ -168,7 +168,7 @@ def test_the_router_mounts_under_any_prefix(env: Env) -> None:
 
 def test_apim_live_through_the_api(env: Env) -> None:
     c = client(env)
-    c.post("/api/apply", json={"fingerprint": c.post("/api/plan").json()["fingerprint"]})
+    c.post("/api/apply", json={"fingerprint": c.post("/api/plan?rebuild=true").json()["fingerprint"], "rebuild": True})
     assert c.put("/api/apim/apis/orders", json={"displayName": "Orders", "path": "shop/orders"}).status_code == 200
     assert c.get("/api/apim/apis/orders").json()["policy"]["mode"] == "custom"
     op = {"displayName": "List", "method": "GET", "urlTemplate": "/orders"}
@@ -180,9 +180,40 @@ def test_apim_live_through_the_api(env: Env) -> None:
     evil = {"xml": '<policies><inbound><set-backend-service base-url="https://evil.example" /></inbound></policies>'}
     refused = c.put("/api/apim/policy", params={"api": "orders"}, json=evil)
     assert refused.status_code == 400 and "evil.example" in refused.json()["error"]
-    assert c.get("/api/apim").json()["apis"][0]["name"] == "orders"
+    assert "orders" in [a["name"] for a in c.get("/api/apim").json()["apis"]]
     assert c.get("/api/apim/apis/nope").status_code == 404
     assert c.put("/api/apim/backends/x", json={"url": "http://169.254.169.254/"}).status_code == 400
     wrong = {"form": {"template": "llm", "llm": {"model_groups": {}, "tokens_per_minute": 1}}}
     assert c.put("/api/apim/policy", json=wrong).status_code == 400
     assert c.delete("/api/apim/apis/orders").status_code == 200
+
+
+def test_entra_live_through_the_api(env: Env) -> None:
+    vault = env.vault
+    c = client(env)
+    c.post("/api/apply", json={"fingerprint": c.post("/api/plan?rebuild=true").json()["fingerprint"], "rebuild": True})
+    created = c.post("/api/entra/apps", json={"name": "orders-dev"}).json()
+    oid = created["id"]
+    assert (
+        c.put(f"/api/entra/apps/{oid}/redirects", json={"web": ["https://orders.contoso.example/cb"]}).status_code
+        == 200
+    )
+    perms = {"permissions": [{"api": "platform", "type": "Scope", "value": "llm.invoke"}]}
+    assert c.put(f"/api/entra/apps/{oid}/permissions", json=perms).status_code == 200
+    assert c.post(f"/api/entra/apps/{oid}/consent").json()["granted"]
+    secret = c.post(f"/api/entra/apps/{oid}/secrets", json={"display_name": "ci", "days": 30}).json()
+    assert "secret" not in {k for k in secret if k != "vault_secret"} and vault.secrets
+    detail = c.get(f"/api/entra/apps/{oid}").json()
+    assert (
+        detail["redirects"]["web"] == ["https://orders.contoso.example/cb"]
+        and detail["secrets"][0]["displayName"] == "ci"
+    )
+    assert c.put(f"/api/entra/apps/{oid}/redirects", json={"web": ["http://evil.example"]}).status_code == 422
+    assert c.get("/api/entra/apps/not-a-guid").status_code == 422
+    group = c.post("/api/entra/groups", json={"key": "ORDERS", "description": "Orders"}).json()
+    assert c.post(f"/api/entra/groups/{group['id']}/members", json={"user": "jdoe@contoso.example"}).status_code == 200
+    assert c.post(f"/api/entra/groups/{group['id']}/members", json={"user": "ghost@contoso.example"}).status_code == 404
+    assert len(c.get(f"/api/entra/groups/{group['id']}").json()["members"]) == 1
+    assert c.get("/api/entra/lookup", params={"user": "jdoe@contoso.example"}).json()["found"] is True
+    assert c.post("/api/outputs/refresh").json()["apps"]["orders-dev"]["kind"] == "sso"
+    assert c.delete(f"/api/entra/apps/{oid}").status_code == 200

@@ -155,3 +155,34 @@ class GraphDirectory:
         """The signed-in operator."""
         found: Obj = self.rest.call("GET", "/me", params={"$select": "id,userPrincipalName"})
         return found
+
+    # --- for the live Entra pages -------------------------------------------------------
+
+    def get_app(self, object_id: str) -> Obj | None:
+        found: Obj | None = self.rest.get_or_none(f"/applications/{object_id}")
+        return found
+
+    def create_app(self, body: Obj) -> Obj:
+        created: Obj = self.rest.call("POST", "/applications", body)
+        return created
+
+    def owner_details(self, collection: str, object_id: str) -> list[Obj]:
+        params = {"$select": "id,displayName,userPrincipalName"}
+        return self.rest.get_all(f"/{collection}/{object_id}/owners", params=params)
+
+    def remove_owner(self, collection: str, object_id: str, owner_id: str) -> None:
+        self.rest.call("DELETE", f"/{collection}/{object_id}/owners/{owner_id}/$ref")
+
+    def add_password(self, object_id: str, display_name: str, end: str) -> Obj:
+        body = {"passwordCredential": {"displayName": display_name, "endDateTime": end}}
+        created: Obj = self.rest.call("POST", f"/applications/{object_id}/addPassword", body)
+        return created
+
+    def remove_password(self, object_id: str, key_id: str) -> None:
+        self.rest.call("POST", f"/applications/{object_id}/removePassword", {"keyId": key_id})
+
+    def directory_object(self, object_id: str) -> Obj | None:
+        found: Obj | None = self.rest.get_or_none(
+            f"/directoryObjects/{object_id}", params={"$select": "id,displayName,userPrincipalName"}
+        )
+        return found

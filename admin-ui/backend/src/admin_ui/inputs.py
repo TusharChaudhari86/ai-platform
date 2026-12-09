@@ -60,6 +60,8 @@ class TfInputs(Frozen):
     entra_names: EntraNames
     # Azure OpenAI deployments (data stack): the models the platform can offer.
     deployments: frozenset[str]
+    # The environment's Key Vault (data stack), where client secrets are written.
+    key_vault_uri: str = ""
 
     def group_name(self, key: str) -> str:
         return f"{self.entra_names.res_group_prefix}-{key}"
@@ -76,4 +78,7 @@ def load_inputs(infra: Path, env: str, run: Runner = _run) -> TfInputs:
     tf = str(infra / "tf")
     reconciler = json.loads(run([tf, env, "gateway", "output", "-json", "reconciler"]))
     openai = json.loads(run([tf, env, "data", "output", "-json", "openai"]))
-    return TfInputs.model_validate({**reconciler, "deployments": openai.get("deployments") or []})
+    vault = json.loads(run([tf, env, "data", "output", "-json", "key_vault"]))
+    return TfInputs.model_validate(
+        {**reconciler, "deployments": openai.get("deployments") or [], "key_vault_uri": vault.get("uri", "")}
+    )

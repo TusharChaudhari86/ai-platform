@@ -1,8 +1,8 @@
 """Phase lists.
 
-PHASES: everything, Entra then APIM then removals; for rebuilding an environment
-from scratch. LIVE_PHASES: what Plan/Apply manages day to day: Entra only. APIM
-is edited live in the portal (apim_live), so Apply must never touch it.
+PHASES: everything, Entra then APIM then removals, from the config files: only for
+rebuilding an environment from scratch. Day to day, Entra and APIM are edited live
+in the portal (entra_live, apim_live), so nothing is reconciled.
 """
 
 from admin_ui import apim_phases, entra_phases
@@ -14,4 +14,3 @@ PHASES: tuple[Phase, ...] = (
     *apim_phases.CLEANUP,
     *entra_phases.CLEANUP,
 )
-LIVE_PHASES: tuple[Phase, ...] = (*entra_phases.PHASES, *entra_phases.CLEANUP)

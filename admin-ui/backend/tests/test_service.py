@@ -14,7 +14,7 @@ from admin_ui.engine import ApplyError
 from admin_ui.inputs import TfInputs, load_inputs
 from admin_ui.service import ApprovalError, Service, Workspace
 from tests.factories import OWNER, access_dict, platform_dict, reconciler_dict
-from tests.fakes import FakeApim, FakeDirectory
+from tests.fakes import FakeApim, FakeDirectory, FakeVault
 
 TF = TfInputs.model_validate({**reconciler_dict(), "deployments": ["gpt-5-mini"]})
 OTHER = "00000000-0000-0000-0000-0000000000a2"
@@ -32,6 +32,7 @@ class Env:
         self.operator = OWNER
         self.sent: list[dict[str, Any]] = []
         self.fail_sending = False
+        self.vault = FakeVault()
         self.service = Service(
             workspace=Workspace(root, "dev"),
             inputs=lambda: TF,
@@ -39,6 +40,7 @@ class Env:
             apim=lambda _tf: self.apim,
             operator_oid=lambda: self.operator,
             sender=lambda _tf: self.send,
+            vault=lambda _tf: self.vault,
         )
 
     def send(self, event: dict[str, Any]) -> None:
@@ -53,8 +55,8 @@ def env(tmp_path: Path) -> Env:
 
 
 def test_apply_writes_outputs_snapshot_and_one_event_per_change(env: Env) -> None:
-    planned = env.service.plan()
-    done = env.service.apply(planned.fingerprint, confirm_deletes=False)
+    planned = env.service.plan(rebuild=True)
+    done = env.service.apply(planned.fingerprint, confirm_deletes=False, rebuild=True)
     assert len(done) == len(planned.changes) == len(env.sent)
     event = env.sent[0]
     assert event["source"] == "/aiplat/dev/admin-ui" and event["type"] == "com.aiplat.access.change.v1"
@@ -63,20 +65,21 @@ def test_apply_writes_outputs_snapshot_and_one_event_per_change(env: Env) -> Non
     assert outputs["platform_api"]["identifier_uri"] == "api://aiplat-platform-api-dev"
     assert outputs["groups"]["MCP"]["mcp_servers"] == ["echo", "platform-tools"]
     assert outputs["mcp_servers"]["platform-tools"]["backend_url"] == "http://10.20.0.251/mcp/platform-tools"
-    assert outputs["apps"]["sample-app"]["kind"] == "background" and outputs["apps"]["sample-app"]["client_id"]
+    app = outputs["apps"]["aiplat-sample-app-dev"]
+    assert app["kind"] == "background" and app["client_id"]
     assert env.service.workspace.outputs.stat().st_mode & 0o077 == 0
     assert len(list((env.service.workspace.state / "applied").glob("*.json"))) == 1
 
 
 def test_member_events_say_add_and_remove(env: Env) -> None:
-    env.service.apply(env.service.plan().fingerprint, False)
+    env.service.apply(env.service.plan(rebuild=True).fingerprint, False, rebuild=True)
     members = [e for e in env.sent if e["data"]["target_type"] == "group_member"]
     assert members and {e["data"]["action"] for e in members} == {"add"}
 
 
 def test_events_that_cannot_be_sent_are_spooled_and_sent_next_time(env: Env) -> None:
     env.fail_sending = True
-    env.service.apply(env.service.plan().fingerprint, False)
+    env.service.apply(env.service.plan(rebuild=True).fingerprint, False, rebuild=True)
     spool = env.service.workspace.state / "access-events.spool"
     assert spool.stat().st_mode & 0o077 == 0 and env.sent == []
     queued = len(spool.read_text().splitlines())
@@ -84,15 +87,15 @@ def test_events_that_cannot_be_sent_are_spooled_and_sent_next_time(env: Env) -> 
     data = access_dict()
     data["groups"]["MCP"]["description"] = "Changed."
     env.service.save_access(AccessConfig.model_validate(data))
-    env.service.apply(env.service.plan().fingerprint, False)
+    env.service.apply(env.service.plan(rebuild=True).fingerprint, False, rebuild=True)
     assert len(env.sent) == queued + 1 and not spool.exists()
 
 
 def test_two_step_approval_needs_another_operator(tmp_path: Path) -> None:
     env = Env(tmp_path, {**platform_dict(), "approvals": {"require_distinct_approver": True}})
-    fingerprint = env.service.plan().fingerprint
+    fingerprint = env.service.plan(rebuild=True).fingerprint
     with pytest.raises(ApprovalError, match="another operator"):
-        env.service.apply(fingerprint, False)
+        env.service.apply(fingerprint, False, rebuild=True)
     with pytest.raises(ApprovalError, match="ask for approval"):
         env.service.approve(fingerprint)
     env.service.request_approval(fingerprint)
@@ -101,7 +104,7 @@ def test_two_step_approval_needs_another_operator(tmp_path: Path) -> None:
     env.operator = OTHER
     env.service.approve(fingerprint)
     env.operator = OWNER
-    env.service.apply(fingerprint, False)
+    env.service.apply(fingerprint, False, rebuild=True)
     assert env.sent[0]["data"]["approver_oid"] == OTHER
 
 
@@ -113,14 +116,14 @@ def test_saving_access_checks_references(env: Env) -> None:
 
 
 def test_outputs_need_an_applied_environment(env: Env) -> None:
-    with pytest.raises(RuntimeError, match="apply first"):
+    with pytest.raises(RuntimeError, match="does not exist"):
         env.service.write_outputs()
 
 
 def test_a_failed_apply_still_sends_its_events(env: Env) -> None:
     env.directory.fail_on = "create_group"  # Apply manages Entra only; APIM is edited live
     with pytest.raises(ApplyError):
-        env.service.apply(env.service.plan().fingerprint, False)
+        env.service.apply(env.service.plan(rebuild=True).fingerprint, False, rebuild=True)
     assert any(e["data"]["result"] == "failure" for e in env.sent)
 
 
@@ -128,15 +131,17 @@ def test_a_failed_apply_still_sends_its_events(env: Env) -> None:
 
 
 def test_cli_plan_then_apply(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
-    assert run(["dev", "plan"], lambda _e: env.service) == 0
+    assert run(["dev", "plan"], lambda _e: env.service) == 1  # day to day, Entra and APIM are edited live
+    capsys.readouterr()
+    assert run(["dev", "plan", "--rebuild"], lambda _e: env.service) == 0
     fingerprint = capsys.readouterr().out.strip().rsplit(" ", 1)[1]
-    assert run(["dev", "apply", "--fingerprint", fingerprint], lambda _e: env.service) == 0
+    assert run(["dev", "apply", "--rebuild", "--fingerprint", fingerprint], lambda _e: env.service) == 0
     assert "applied" in capsys.readouterr().out
     assert run(["dev", "outputs"], lambda _e: env.service) == 0
 
 
 def test_cli_refuses_a_stale_fingerprint(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
-    assert run(["dev", "apply", "--fingerprint", "0000"], lambda _e: env.service) == 1
+    assert run(["dev", "apply", "--rebuild", "--fingerprint", "0000"], lambda _e: env.service) == 1
     assert "plan changed" in capsys.readouterr().err
 
 
@@ -154,11 +159,16 @@ def test_inputs_come_from_the_gateway_and_data_outputs(tmp_path: Path) -> None:
 
     def fake(args: list[str]) -> str:
         calls.append(args)
-        return json.dumps(reconciler_dict() if args[2] == "gateway" else {"deployments": ["gpt-5-mini"]})
+        if args[2] == "gateway":
+            return json.dumps(reconciler_dict())
+        if args[-1] == "key_vault":
+            return json.dumps({"name": "kv-aiplat-dev-eus", "uri": "https://kv-aiplat-dev-eus.vault.azure.net/"})
+        return json.dumps({"deployments": ["gpt-5-mini"]})
 
     tf = load_inputs(tmp_path, "dev", fake)
     assert tf.deployments == frozenset({"gpt-5-mini"}) and tf.group_name("LLM") == "RES-AIPLAT-DEV-LLM"
-    assert [c[1:5] for c in calls] == [["dev", "gateway", "output", "-json"], ["dev", "data", "output", "-json"]]
+    assert tf.key_vault_uri == "https://kv-aiplat-dev-eus.vault.azure.net/"
+    assert [c[2] for c in calls] == ["gateway", "data", "data"]
 
 
 def test_event_hub_sender_posts_and_raises_on_refusal() -> None:
@@ -182,23 +192,25 @@ def test_event_hub_sender_posts_and_raises_on_refusal() -> None:
 
 def test_the_approver_cannot_be_the_operator_who_applies(tmp_path: Path) -> None:
     env = Env(tmp_path, {**platform_dict(), "approvals": {"require_distinct_approver": True}})
-    fingerprint = env.service.plan().fingerprint
+    fingerprint = env.service.plan(rebuild=True).fingerprint
     env.service.request_approval(fingerprint)
     env.operator = OTHER
     env.service.approve(fingerprint)
     with pytest.raises(ApprovalError, match="approved it"):
-        env.service.apply(fingerprint, False)
+        env.service.apply(fingerprint, False, rebuild=True)
 
 
-def test_apply_never_touches_apim(env: Env) -> None:
-    env.service.apply(env.service.plan().fingerprint, False)
-    assert env.apim.calls == []
+def test_plan_and_apply_are_for_rebuilds_only(env: Env) -> None:
+    with pytest.raises(ValueError, match="rebuild"):
+        env.service.plan()
+    with pytest.raises(ValueError, match="rebuild"):
+        env.service.apply("0" * 64, False)
 
 
 def test_live_apim_edits_are_audited(env: Env) -> None:
     from admin_ui.apim_live import ApiBody
 
-    env.service.apply(env.service.plan().fingerprint, False)
+    env.service.apply(env.service.plan(rebuild=True).fingerprint, False, rebuild=True)
     sent = len(env.sent)
     env.service.apim_live().put_api("orders", ApiBody(displayName="Orders", path="shop/orders"))
     kinds = [e["data"]["target_type"] for e in env.sent[sent:]]
@@ -207,6 +219,6 @@ def test_live_apim_edits_are_audited(env: Env) -> None:
 
 
 def test_apim_overview_names_the_access_groups(env: Env) -> None:
-    env.service.apply(env.service.plan().fingerprint, False)
+    env.service.apply(env.service.plan(rebuild=True).fingerprint, False, rebuild=True)
     names = [g["name"] for g in env.service.apim_live().overview()["groups"]]
     assert names == ["LLM", "MCP", "SSO"]
