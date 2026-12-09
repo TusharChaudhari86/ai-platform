@@ -20,7 +20,6 @@ Outputs, IDs and endpoints only:
 
 - `reconciler`: APIM (ID, name, gateway URL, identities), the gateway address, the audit hubs, the model endpoint and the Entra naming convention, for the admin UI.
 - `service`: what the `mcp-gateway` repository's `deploy/deploy.sh` needs from Azure (names and IDs, no secrets). Entra IDs come from the reconciler's `admin-ui/state/<env>/outputs.json`.
-- `stub`, `test`: Azure side of `deploy-stub.sh` and `test-mcp.sh`; both read the rest from the reconciler's outputs file.
 
 Order on a new environment: Terraform stacks, then Plan and Apply in the admin UI, then `deploy/deploy.sh` in `mcp-gateway`.
 
@@ -53,28 +52,20 @@ Values: `environments/<env>/gateway.tfvars`.
 
 `plan` saves the plan; `apply` applies only that saved plan.
 
-## The mcp-gateway stand-in
+## Every call goes through mcp-gateway
 
-`mcp-gateway` is service code outside this repo and does not exist yet. `deploy-stub.sh` runs a stand-in on AKS: **Envoy** doing the gateway's first step (verify the server token), in front of an **echo server**:
+APIM routes each API to mcp-gateway (repository `mcp-gateway`, deployed with its `deploy/deploy.sh`), never to a model or MCP server directly:
 
-```bash
-stacks/env/gateway/deploy-stub.sh dev apply
-stacks/env/gateway/deploy-stub.sh dev delete
-```
+- `/ai/llm` to `<gateway>/llm/openai`, then Azure OpenAI.
+- `/ai/mcp/<server>` to `<gateway>/mcp/<server>`, then that server (in DEV: `platform-tools`).
 
-- Envoy checks Entra's signature, issuer, expiry, audience (mcp-gateway API), `azp` (platform API), and `mcp.forward` with an access group that grants `echo` (user) or `MCP.Forward.All` (app); otherwise 401 or 403. `deploy-stub.sh` fills in the groups from the reconciler's outputs file; redeploy after changing which groups grant `echo`. It fetches Entra's keys before it accepts traffic.
-- Envoy removes the token, then passes `x-token-aud`, `x-token-azp`, `x-token-oid`, `x-token-scp`, `x-token-roles`, `x-token-groups` to the echo server so tests can see what was verified. Envoy sends list claims (`roles`, `groups`) as base64-encoded JSON.
-- With a zone registry it copies `echo-server:0.9.2` and `envoy:v1.39.6` into it on first use; without one (DEV) AKS pulls them from Docker Hub.
-- It runs with **no Azure identity and no Kubernetes token**, non-root, read-only, with the echo server's file, environment and host features off.
-- Internal load balancer at the `echo` server's backend address in `access.yaml` (an entry of `approved_mcp_backends`); a network policy admits only the APIM subnet, and only Envoy's port.
-- The record, policy, credential, call and inspect steps of the diagram belong to the real mcp-gateway service.
-- AKS creates a second load balancer for it, about USD 0.60 a day; delete the stand-in when not testing.
+The gateway checks the server token, applies its policy, records evidence and fetches the server's credential before it calls the server.
 
 ## Logs (logging plan)
 
 Both APIs (published by the reconciler) include the `aiplat-edge-event` policy fragment at every exit, so each request produces exactly one edge event (authentication, token exchange, authorization, token usage) on its path's audit hub; log-ingest (repository `mcp-gateway`) writes it to `AiplatEdge_CL`. `log_user_upn` and `log_client_ip` in `platform.yaml` (on in DEV) add personal data to the events.
 
-End-to-end check, after `deploy/deploy.sh dev` in `mcp-gateway`. The background app's client secret is added by hand to Key Vault as `sample-app-client-secret` (nothing creates secrets automatically):
+End-to-end check, after `deploy/deploy.sh dev` in `mcp-gateway`. Create the background app's client secret first, in the portal (Entra ID tab, `aiplat-sample-app-dev`, Client secrets); it goes straight to Key Vault as `aiplat-sample-app-dev-client-secret`:
 
 ```bash
 # from infra/; about 10 minutes, most of it waiting for ingestion
@@ -89,14 +80,15 @@ It switches the global kill switch on for a few seconds and adds you to (then re
 
 ```bash
 URL=https://apim-aiplat-dev-eus.azure-api.net
-TOKEN=$(az account get-access-token --scope api://aiplat-platform-api-dev/llm.invoke --query accessToken -o tsv)
+TOKEN=$(az account get-access-token --scope api://aiplat-platform-api-dev/.default --query accessToken -o tsv)
 
 # LLM: 200 with the model's answer; 401 without a token
 curl -s -X POST "$URL/ai/llm/v1/chat/completions" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"model":"gpt-5-mini","messages":[{"role":"user","content":"Say hello in five words."}],"max_completion_tokens":200}' | jq '.choices[0].message.content, .usage'
 
-# MCP: every check of the diagram's token path, with your user token
-stacks/env/gateway/test-mcp.sh dev
+# MCP: tools/list through mcp-gateway (403 until you are in the MCP access group)
+curl -s -X POST "$URL/ai/mcp/platform-tools/mcp" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
 # Kill switch: 503 for everyone while on (takes up to 30 seconds either way)
 az apim nv update -g rg-aiplat-dev-eus --service-name apim-aiplat-dev-eus --named-value-id kill-switch-global --value true -o none
@@ -107,11 +99,10 @@ az apim nv update -g rg-aiplat-dev-eus --service-name apim-aiplat-dev-eus --name
 |---|---|
 | 403 `does not grant ...` | Token lacks the scope or app role for that path |
 | 500 `PermissionDenied` from the model | APIM's role assignment has not propagated yet |
-| 500 or 504 on MCP | Stand-in not deployed, or AKS stopped |
+| 500 or 504 on MCP or LLM | mcp-gateway not deployed, or AKS stopped |
 | 403 `You have no access to model ...` or `... MCP server ...` | No access group in the token grants it: add the user in the admin UI (or `grant_access.py`), then get a new token (the old one keeps its groups until it expires, about 1 hour) |
 | 403 `too many groups` | Token has a group overage (`_claim_names`); keep the platform API's `groupMembershipClaims` at `ApplicationGroup` (`platform.yaml`) |
 | MCP 403 with `entraCode` 70021 or 700213 | Federated credential missing or not matching APIM's identity; Apply in the admin UI again |
 | MCP 502 `Could not obtain a token` | Entra unreachable from APIM |
-| MCP 401 from the stand-in | Envoy could not verify the server token: wrong audience or issuer in the stand-in; run `deploy-stub.sh` again after Entra changes |
 | MCP 429 | More than `mcp_calls_per_minute` (`platform.yaml`) calls in a minute from one caller |
 | No audit records | Event Hubs does not admit the APIM subnet (`data`), or the role has not propagated |

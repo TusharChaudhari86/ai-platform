@@ -44,25 +44,6 @@ output "reconciler" {
   }
 }
 
-output "stub" {
-  description = "Azure side of what deploy-stub.sh needs to run the echo stand-in."
-  value = {
-    resource_group     = local.names.resource_group
-    aks_name           = local.names.aks
-    apim_subnet_prefix = data.azurerm_subnet.apim.address_prefixes[0]
-  }
-}
-
-output "test" {
-  description = "Azure side of what test-mcp.sh needs to check the MCP path end to end."
-  value = {
-    gateway_url    = data.azurerm_api_management.this.gateway_url
-    apim_name      = local.names.apim
-    resource_group = local.names.resource_group
-    aks_name       = local.names.aks
-  }
-}
-
 output "service" {
   description = "Azure side of what the mcp-gateway repository's deploy script needs (plan D26). Names and IDs only, no secrets. Entra IDs come from the reconciler's outputs file."
   value = {

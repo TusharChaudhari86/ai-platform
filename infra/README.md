@@ -94,8 +94,8 @@ done
 # Entra and APIM configuration: Plan, then Apply, in the local admin UI
 make -C ../admin-ui run ENV=dev
 
-# secrets by hand (see mcp-gateway docs/secrets.md), then the gateway and the stand-in
-stacks/env/gateway/deploy-stub.sh dev apply
+# secrets by hand (see mcp-gateway docs/secrets.md), then the gateway (in ../mcp-gateway)
+IMAGE_REGISTRY=ghcr.io/<owner> deploy/deploy.sh dev
 ```
 
 Read each plan before applying it. Resource providers are registered once per subscription with `az provider register`; each stack's README lists the ones it needs.

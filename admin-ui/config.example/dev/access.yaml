@@ -22,9 +22,6 @@ groups:
 # groups whose members may call it. Each server also gets the app role
 # MCP.Invoke.<name> on the platform API.
 mcp_servers:
-  echo:
-    backend: http://10.20.0.250
-    groups: [MCP]
   platform-tools:
     backend: mcp-gateway
     groups: [MCP]
@@ -48,14 +45,14 @@ apps:
     description: Test application that proves the onboarding path in DEV.
     create_registration: true
     llm_models: [gpt-5-mini]
-    mcp_servers: [echo, platform-tools]
+    mcp_servers: [platform-tools]
   ai-platform-poc:
     name: ai-platform-poc-dev
     owner: platform-owner@example.net
     description: This app is to do the POC for AI Platform.
     create_registration: true
     llm_models: [gpt-5-mini]
-    mcp_servers: [echo]
+    mcp_servers: [platform-tools]
     # 8400: the sandbox notebook; 8500: the sandbox UI.
     sso_redirect_uris:
       - http://localhost:8400/

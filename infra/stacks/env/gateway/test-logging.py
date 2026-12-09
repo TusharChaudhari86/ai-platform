@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """End-to-end test of the usage, authentication, authorization and evidence logs (logging plan, section 10).
 
-Drives real calls through APIM as the onboarded background app `sample-app`
-(its client secret is added by hand to Key Vault as `sample-app-client-secret`),
+Drives real calls through APIM as the background app `aiplat-sample-app-<env>`
+(its client secret is created in the portal, Entra ID tab, which writes it to Key
+Vault as `aiplat-sample-app-<env>-client-secret`),
 then waits for the rows in the zone workspace and checks each one through the
 KQL functions dashboards use. Stdlib only; Azure CLI for everything else.
 
 Scenarios: allowed LLM call with tokens; no token; malformed token; token for
 another audience; model the app has no role for; MCP tools/list and a read
 tool through mcp-gateway (evidence complete); a secret in tool arguments
-(refused by gateway policy); the echo stand-in (edge only); the APIM rate
+(refused by gateway policy); the APIM rate
 limit; the token limit; the global kill switch (switched on for a few seconds
 and back); an access group add and remove with grant_access.py.
 
@@ -159,14 +160,12 @@ def drive(env: str, skip_slow: bool) -> tuple[list[Expect], float]:
                        gateway={"Outcome": "deny", "DenyStep": "policy", "PolicyFindings": lambda r: str(as_json(r.get("PolicyFindings")).get("secret")) == "1"},
                        evidence_complete=True),
                 "ai/mcp/platform-tools/mcp", mcp("tools/call", name="search_runbooks", arguments={"query": "AKIAABCDEFGHIJKLMNOP"}), token, MCP_ACCEPT)
-    http.expect(Expect("mcp echo stand-in (no gateway)", 200, {"Server": "echo", "AuthzDecision": "allow"}),
-                "ai/mcp/echo/mcp", mcp("tools/list"), token, MCP_ACCEPT)
 
     if not skip_slow:
         print("3. Limits")
         rate_limited = None
         for _ in range(70):
-            status, correlation, _ = http.call("ai/mcp/echo/mcp", mcp("tools/list"), token, MCP_ACCEPT)
+            status, correlation, _ = http.call("ai/mcp/platform-tools/mcp", mcp("tools/list"), token, MCP_ACCEPT)
             if status == 429:
                 rate_limited = correlation
                 break
@@ -199,7 +198,7 @@ def kill_switch_call(http: Http, gateway_url: str, token: str) -> str | None:
     sh(*args, "--value", "true")
     try:
         for _ in range(30):
-            status, correlation, _ = http.call("ai/mcp/echo/mcp", mcp("tools/list"), token, MCP_ACCEPT)
+            status, correlation, _ = http.call("ai/mcp/platform-tools/mcp", mcp("tools/list"), token, MCP_ACCEPT)
             if status == 503:
                 return correlation
             time.sleep(2)

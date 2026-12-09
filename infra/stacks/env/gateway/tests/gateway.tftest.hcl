@@ -71,18 +71,16 @@ run "reconciler_output_names_the_azure_side_and_entra_names" {
   }
 }
 
-run "stub_and_service_outputs_carry_azure_names_only" {
+run "service_output_carries_azure_names_only" {
   command = plan
 
   assert {
     condition = (
-      output.stub.aks_name == "aks-aiplat-dev-eus" &&
-      output.stub.apim_subnet_prefix == "10.20.3.0/24" &&
       output.service.gateway_url == "http://10.20.0.251" &&
       output.service.key_vault_name == "kv-aiplat-dev-eus" &&
       !contains(keys(output.service), "servers") &&
       !contains(keys(output.service), "gateway_api_client_id")
     )
-    error_message = "stub and service describe Azure resources; Entra IDs and routes come from the reconciler's outputs file."
+    error_message = "service describes Azure resources; Entra IDs and routes come from the reconciler's outputs file."
   }
 }

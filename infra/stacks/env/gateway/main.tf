@@ -28,7 +28,7 @@ data "azurerm_api_management" "this" {
   resource_group_name = local.names.resource_group
 }
 
-# Read for its range, which the gateway's and the stand-in's network policies admit.
+# Read for its range, which the gateway's network policy admits.
 data "azurerm_subnet" "apim" {
   name                 = local.names.subnets["apim"]
   virtual_network_name = local.names.vnet

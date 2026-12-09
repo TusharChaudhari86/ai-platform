@@ -34,9 +34,8 @@ apim:
 
 # Backends an MCP server may use besides mcp-gateway (SSRF allowlist). Exact
 # scheme://host[:port], no path. Only editable here, never from the UI.
-# 10.20.0.250: the echo stand-in (stacks/env/gateway/k8s/echo-stub.yaml).
-approved_mcp_backends:
-  - http://10.20.0.250
+# Empty: every MCP server goes through mcp-gateway.
+approved_mcp_backends: []
 
 # Two-step changes: Apply needs an approval by another operator. Off for the
 # one-person DEV POC; on in nonprod.
