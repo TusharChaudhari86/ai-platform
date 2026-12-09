@@ -126,3 +126,41 @@ def test_the_page_may_run_its_own_inline_scripts_and_nothing_else(env: Env) -> N
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
     assert f"script-src 'self' 'sha256-{digest}'" in policy
     assert "unsafe-inline" not in policy.split("script-src")[1].split(";")[0]
+
+
+def test_status_shows_unapplied_edits_until_the_next_apply(env: Env) -> None:
+    c = client(env)
+    assert c.get("/api/status").json()["unapplied"] is True  # never applied
+    fingerprint = c.post("/api/plan").json()["fingerprint"]
+    c.post("/api/apply", json={"fingerprint": fingerprint})
+    status = c.get("/api/status").json()
+    assert status["unapplied"] is False and status["last_apply"]["changes"] > 0
+    c.put("/api/config/groups/NEW", json={"description": "New group."})
+    assert c.get("/api/status").json()["unapplied"] is True
+
+
+def test_history_lists_applies_newest_first(env: Env) -> None:
+    c = client(env)
+    assert c.get("/api/history").json() == []
+    c.post("/api/apply", json={"fingerprint": c.post("/api/plan").json()["fingerprint"]})
+    history = c.get("/api/history").json()
+    assert len(history) == 1 and history[0]["changes"] > 0 and "time" in history[0]
+
+
+def test_catalog_lists_procured_models(env: Env) -> None:
+    assert client(env).get("/api/catalog").json() == {"deployments": ["gpt-5-mini"]}
+
+
+def test_the_router_mounts_under_any_prefix(env: Env) -> None:
+    from fastapi import FastAPI
+
+    from admin_ui.web import admin_router, install_error_handlers, install_guard
+
+    app = FastAPI()
+    install_error_handlers(app)
+    install_guard(app, SESSION, api_prefixes=("/api/admin/",), static_dir=None)
+    app.include_router(admin_router(env.service), prefix="/api/admin")
+    c = TestClient(app, base_url="http://127.0.0.1:8500")
+    assert c.get("/api/admin/config").status_code == 401
+    c.cookies.set(COOKIE, SESSION)
+    assert c.get("/api/admin/config").json()["environment"] == "dev"

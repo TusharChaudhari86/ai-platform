@@ -1,7 +1,10 @@
 # admin-ui
 
-Local admin UI and reconciler for the AI platform's Entra and APIM
-configuration. Runs on the operator's laptop with the operator's own
+Admin engine for the AI platform's Entra and APIM configuration: config
+models, the reconciler, the `reconcile` CLI and the admin API. The portal UI is
+the AI platform simulation (`../../ai-platform-simulation`), which mounts this
+API under `/api/admin` and shows it as the Access, Catalog, Apps and Changes
+tabs. Runs on the operator's laptop with the operator's own
 `az login`; nothing of it runs in Azure. Terraform procures the resources
 (`../infra`); this tool owns everything configured on top of them.
 
@@ -9,16 +12,16 @@ configuration. Runs on the operator's laptop with the operator's own
 
 ```bash
 az login
-# backend (uv) and frontend (pnpm) dependencies, once
-make install
-# builds the UI and serves it on http://127.0.0.1:8600/
-make run ENV=dev
+# from ai-platform-simulation/: installs this package into its backend, builds the UI
+make install && make build
+make run
 ```
 
-Edit groups, MCP servers, models and apps in the UI (or `config/<env>/access.yaml`),
-then **Plan & apply**: the plan lists every Entra and APIM change, deletions
-need an explicit confirmation, and apply refuses a plan that changed since you
-reviewed it. If a step fails, what that apply created is removed again.
+Open http://localhost:8500. Edit access groups and members, MCP servers,
+models and apps; the header shows when the config holds unapplied edits. In
+**Changes**, Plan lists every Entra and APIM change, deletions need an explicit
+confirmation, and Apply refuses a plan that changed since you reviewed it. If a
+step fails, what that apply created is removed again.
 
 Without the UI: `cd backend && uv run reconcile dev plan`, then
 `uv run reconcile dev apply --fingerprint <from the plan>`.
@@ -34,7 +37,7 @@ With `approvals.require_distinct_approver: true` (platform.yaml), a plan is
 applied only after another operator approved that exact plan (its
 fingerprint covers the content of every change), and not by the approver.
 
-Checks: `make check` (ruff, mypy, pytest with coverage; eslint, tsc, vitest).
+Checks: `make check` (ruff, mypy, pytest with coverage).
 
 ## Files
 

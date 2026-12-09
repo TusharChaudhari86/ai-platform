@@ -1,5 +1,6 @@
 """Plan, approve and apply one environment: shared by the CLI and the web API."""
 
+import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -128,9 +129,52 @@ class Service:
             if events:
                 audit.send_or_spool(events, self.sender(tf), self.workspace.state / "access-events.spool")
         self.write_outputs()
-        snapshot = {"time": _now(), "fingerprint": fingerprint, "changes": [c.view() for c in done]}
+        snapshot = {
+            "time": _now(),
+            "fingerprint": fingerprint,
+            "config_digest": self.config_digest(),
+            "operator": context.operator_oid,
+            "changes": [c.view() for c in done],
+        }
         write_private_json(self.workspace.state / "applied" / f"{_stamp()}.json", snapshot)
         return done
+
+    # --- what has been applied --------------------------------------------------------
+
+    def config_digest(self) -> str:
+        """SHA-256 of both config files: changes whenever anything is edited."""
+        digest = hashlib.sha256()
+        for name in ("platform.yaml", "access.yaml"):
+            digest.update((self.workspace.config / name).read_bytes())
+        return digest.hexdigest()
+
+    def history(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Recent applies, newest first: time, operator, fingerprint and the number of changes."""
+        folder = self.workspace.state / "applied"
+        files = sorted(folder.glob("*.json"), reverse=True)[:limit] if folder.is_dir() else []
+        result = []
+        for path in files:
+            record = json.loads(path.read_text())
+            result.append(
+                {
+                    "time": record.get("time"),
+                    "operator": record.get("operator"),
+                    "fingerprint": record.get("fingerprint"),
+                    "changes": len(record.get("changes") or []),
+                    "config_digest": record.get("config_digest"),
+                }
+            )
+        return result
+
+    def status(self) -> dict[str, Any]:
+        """Whether the config holds edits that were not applied yet (compared with the last apply)."""
+        recent = self.history(limit=1)
+        last = recent[0] if recent else None
+        return {
+            "environment": self.workspace.env,
+            "unapplied": last is None or last.get("config_digest") != self.config_digest(),
+            "last_apply": last,
+        }
 
     def write_outputs(self) -> dict[str, Any]:
         tf = self.tf()
