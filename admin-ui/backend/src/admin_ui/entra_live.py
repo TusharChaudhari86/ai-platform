@@ -159,9 +159,10 @@ class EntraLive:
         return {names.platform_api, names.mcp_gateway_api, names.vdi_client}
 
     def _app(self, object_id: str) -> Obj:
+        """Only apps this portal manages (tagged); other tenant apps are not reachable from here."""
         app = self.graph.get_app(object_id)
-        if app is None:
-            raise LookupError(f"no application {object_id}")
+        if app is None or MANAGED_TAG not in (app.get("tags") or []):
+            raise LookupError(f"no managed application {object_id}")
         return app
 
     def _sp(self, app: Obj) -> Obj:
@@ -425,16 +426,21 @@ class EntraLive:
         self._write("owner", app["displayName"], "create", f"owner {user}", work)
 
     def remove_owner(self, object_id: str, owner_id: str) -> None:
+        """Removed from the registration and its enterprise app, so no ownership is left behind."""
         app = self._app(object_id)
-        if len(self.graph.owner_details("applications", object_id)) <= 1:
+        sp = self._sp(app)
+        app_owners = {o["id"] for o in self.graph.owner_details("applications", object_id)}
+        sp_owners = {o["id"] for o in self.graph.owner_details("servicePrincipals", sp["id"])}
+        if len(app_owners - {owner_id}) < 1 or len(sp_owners - {owner_id}) < 1:
             raise ValueError("an app keeps at least one owner")
-        self._write(
-            "owner",
-            app["displayName"],
-            "delete",
-            f"owner {owner_id}",
-            lambda: self.graph.remove_owner("applications", object_id, owner_id),
-        )
+
+        def work() -> None:
+            if owner_id in app_owners:
+                self.graph.remove_owner("applications", object_id, owner_id)
+            if owner_id in sp_owners:
+                self.graph.remove_owner("servicePrincipals", sp["id"], owner_id)
+
+        self._write("owner", app["displayName"], "delete", f"owner {owner_id}", work)
 
     # --- secrets ------------------------------------------------------------------------------
 

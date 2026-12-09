@@ -172,3 +172,24 @@ def test_every_write_is_audited(world: World) -> None:
     world.live.create_group(GroupSpec(key="ORDERS", description="d"))
     kinds: list[Any] = [e[0] for e in world.events]
     assert kinds == ["group"]
+
+
+def test_only_managed_apps_are_reachable(world: World) -> None:
+    other = world.directory.create_app({"displayName": "someone-elses-app"})
+    with pytest.raises(LookupError, match="managed"):
+        world.live.app(other["id"])
+    with pytest.raises(LookupError, match="managed"):
+        world.live.set_redirects(other["id"], Redirects(web=["https://app.contoso.example/cb"]))
+
+
+def test_removing_an_owner_clears_the_enterprise_app_too(world: World) -> None:
+    created = world.live.create_app(CreateApp(name="orders-dev", description="Orders"))
+    sp = world.directory.find_sp(created["appId"])
+    assert sp is not None
+    second = next(u for u in world.directory.users.values() if u["id"] != OWNER)
+    world.live.add_owner(created["id"], second["userPrincipalName"])
+    world.live.remove_owner(created["id"], second["id"])
+    assert world.directory.owners("applications", created["id"]) == {OWNER}
+    assert world.directory.owners("servicePrincipals", sp["id"]) == {OWNER}
+    with pytest.raises(ValueError, match="at least one owner"):
+        world.live.remove_owner(created["id"], OWNER)
