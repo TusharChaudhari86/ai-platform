@@ -18,7 +18,7 @@ Technical understanding of Microsoft Entra ID, Azure API Management (APIM), Sail
 
 Consider three MCP servers onboarded onto our AI Platform, with Azure APIM as the API Gateway.
 
-Assume you have raised a SailPoint request and received access to ServiceNow and Jira, but not Workday.
+Assume you have raised a SailPoint request and received access to ServiceNow and Jira, but not Workjday.
 
 | MCP Server | RES Group | Your access |
 |---|---|---|
